@@ -261,7 +261,8 @@ class MobFarmCleanerService(
                 val cx = loc.blockX shr 4
                 val cz = loc.blockZ shr 4
                 if (settings.isExcludedChunk(world.name, cx, cz)) continue
-                targetCenters["${world.name}:$cx:$cz"] = Location(world, (cx * 16 + 8).toDouble(), 64.0, (cz * 16 + 8).toDouble())
+                targetCenters["${world.name}:$cx:$cz"] =
+                    Location(world, (cx * 16 + 8).toDouble(), 64.0, (cz * 16 + 8).toDouble())
             }
         } else {
             val expand = when (mode) {
@@ -279,7 +280,8 @@ class MobFarmCleanerService(
                         val cx = px + dx
                         val cz = pz + dz
                         if (settings.isExcludedChunk(world.name, cx, cz)) continue
-                        targetCenters["${world.name}:$cx:$cz"] = Location(world, (cx * 16 + 8).toDouble(), 64.0, (cz * 16 + 8).toDouble())
+                        targetCenters["${world.name}:$cx:$cz"] =
+                            Location(world, (cx * 16 + 8).toDouble(), 64.0, (cz * 16 + 8).toDouble())
                     }
                 }
             }
@@ -378,7 +380,8 @@ class MobFarmCleanerService(
             if (!group.use || group.limit < 0 || !group.appliesToWorld(world.name)) continue
             if (remainingBudget <= 0) break
 
-            val groupCandidates = candidates.filter { it.typeName.lowercase() in group.types && it.index !in toRemoveIndices }
+            val groupCandidates =
+                candidates.filter { it.typeName.lowercase() in group.types && it.index !in toRemoveIndices }
             val selection = selectExcess(
                 candidates = groupCandidates,
                 limit = group.limit,
@@ -563,7 +566,8 @@ class MobFarmCleanerService(
      */
     fun inspectLimitsAsync(location: Location): CompletableFuture<LimitsReport> {
         val settings = config.settings
-        val world = location.world ?: return CompletableFuture.completedFuture(LimitsReport(1, 1, emptyList(), emptyList()))
+        val world =
+            location.world ?: return CompletableFuture.completedFuture(LimitsReport(1, 1, emptyList(), emptyList()))
         val radius = if (settings.autoCleanGroupChunks) settings.autoCleanChunkRadius else 1
         val width = radius * 2 - 1
         val totalChunks = width * width
@@ -750,11 +754,11 @@ class MobFarmCleanerService(
     private fun hasArmorStandEquipment(stand: ArmorStand): Boolean {
         val eq = stand.equipment
         return eq.helmet.type != Material.AIR ||
-            eq.chestplate.type != Material.AIR ||
-            eq.leggings.type != Material.AIR ||
-            eq.boots.type != Material.AIR ||
-            eq.itemInMainHand.type != Material.AIR ||
-            eq.itemInOffHand.type != Material.AIR
+                eq.chestplate.type != Material.AIR ||
+                eq.leggings.type != Material.AIR ||
+                eq.boots.type != Material.AIR ||
+                eq.itemInMainHand.type != Material.AIR ||
+                eq.itemInOffHand.type != Material.AIR
     }
 
     private fun disableEntityAi(entity: Entity) {
@@ -785,17 +789,32 @@ class MobFarmCleanerService(
             maxToRemove: Int,
         ): ExcessSelection {
             if (limit < 0) {
-                return ExcessSelection(emptyList(), emptyList(), cancelSpawningOriginal = false, disableAiOnSpawningOriginal = false)
+                return ExcessSelection(
+                    emptyList(),
+                    emptyList(),
+                    cancelSpawningOriginal = false,
+                    disableAiOnSpawningOriginal = false
+                )
             }
 
             val sorted = candidates.sortedBy { it.ticksLived }
 
             if (mode == CleanMode.SPAWNING) {
                 if (sorted.size < limit) {
-                    return ExcessSelection(emptyList(), emptyList(), cancelSpawningOriginal = false, disableAiOnSpawningOriginal = false)
+                    return ExcessSelection(
+                        emptyList(),
+                        emptyList(),
+                        cancelSpawningOriginal = false,
+                        disableAiOnSpawningOriginal = false
+                    )
                 }
                 if (disableAi) {
-                    return ExcessSelection(emptyList(), emptyList(), cancelSpawningOriginal = false, disableAiOnSpawningOriginal = true)
+                    return ExcessSelection(
+                        emptyList(),
+                        emptyList(),
+                        cancelSpawningOriginal = false,
+                        disableAiOnSpawningOriginal = true
+                    )
                 }
                 val excess = (sorted.size - limit).coerceAtLeast(0)
                 val removable = if (removeExisting && excess > 0) {
@@ -817,7 +836,12 @@ class MobFarmCleanerService(
 
             // MANUAL or AUTO
             if (sorted.size <= limit) {
-                return ExcessSelection(emptyList(), emptyList(), cancelSpawningOriginal = false, disableAiOnSpawningOriginal = false)
+                return ExcessSelection(
+                    emptyList(),
+                    emptyList(),
+                    cancelSpawningOriginal = false,
+                    disableAiOnSpawningOriginal = false
+                )
             }
             val excess = sorted.size - limit
             if (disableAi) {
@@ -826,17 +850,32 @@ class MobFarmCleanerService(
                     .take(excess)
                     .map { it.index }
                     .toList()
-                return ExcessSelection(emptyList(), aiTargets, cancelSpawningOriginal = false, disableAiOnSpawningOriginal = false)
+                return ExcessSelection(
+                    emptyList(),
+                    aiTargets,
+                    cancelSpawningOriginal = false,
+                    disableAiOnSpawningOriginal = false
+                )
             }
             if (!removeExisting) {
-                return ExcessSelection(emptyList(), emptyList(), cancelSpawningOriginal = false, disableAiOnSpawningOriginal = false)
+                return ExcessSelection(
+                    emptyList(),
+                    emptyList(),
+                    cancelSpawningOriginal = false,
+                    disableAiOnSpawningOriginal = false
+                )
             }
             val removable = sorted.asSequence()
                 .filter { !it.exempt }
                 .take(minOf(excess, maxToRemove))
                 .map { it.index }
                 .toList()
-            return ExcessSelection(removable, emptyList(), cancelSpawningOriginal = false, disableAiOnSpawningOriginal = false)
+            return ExcessSelection(
+                removable,
+                emptyList(),
+                cancelSpawningOriginal = false,
+                disableAiOnSpawningOriginal = false
+            )
         }
     }
 }

@@ -898,5 +898,189 @@ class TeleportModule(private val context: ObsidianContext) : ObsidianModule {
             "Set random teleport center and radius for the current world",
             emptyList()
         )
+
+        registerWave2TeleportExtras(registrar)
+    }
+
+    private fun registerWave2TeleportExtras(registrar: Commands) {
+        // /pos [player]
+        val posNode = Commands.literal("pos")
+            .requires { it.sender.hasPermission("obsidian.command.pos") || it.sender.hasPermission("obsidian.admin") }
+            .executes { ctx ->
+                val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
+                sendPosInfo(ctx.source.sender, player)
+            }.then(
+                Commands.argument("target", ArgumentTypes.player())
+                    .requires { it.sender.hasPermission("obsidian.command.pos.others") || it.sender.hasPermission("obsidian.admin") }
+                    .executes { ctx ->
+                        val target = ctx.getArgument("target", PlayerSelectorArgumentResolver::class.java)
+                            .resolve(ctx.source).firstOrNull() ?: return@executes 0
+                        sendPosInfo(ctx.source.sender, target)
+                    }
+            ).build()
+        registrar.register(context.plugin.pluginMeta, posNode, "Show current position and chunk details", emptyList())
+
+        // /distance <target> [other]
+        val distanceNode = Commands.literal("distance")
+            .requires { it.sender.hasPermission("obsidian.command.distance") || it.sender.hasPermission("obsidian.admin") }
+            .executes { ctx ->
+                val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
+                val block = player.getTargetBlockExact(120) ?: run {
+                    context.locale.send(player, "world.no-target-block")
+                    return@executes 0
+                }
+                val dist = player.location.distance(block.location)
+                context.locale.send(
+                    player,
+                    "teleport.distance-result",
+                    "from" to player.name,
+                    "to" to "${block.x},${block.y},${block.z}",
+                    "distance" to "%.2f".format(dist),
+                )
+                Command.SINGLE_SUCCESS
+            }.then(
+                Commands.argument("first", ArgumentTypes.player()).executes { ctx ->
+                    val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
+                    val first = ctx.getArgument("first", PlayerSelectorArgumentResolver::class.java)
+                        .resolve(ctx.source).firstOrNull() ?: return@executes 0
+                    if (first.world != player.world) {
+                        context.locale.send(player, "teleport.distance-different-worlds")
+                        return@executes 0
+                    }
+                    val dist = player.location.distance(first.location)
+                    context.locale.send(
+                        player,
+                        "teleport.distance-result",
+                        "from" to player.name,
+                        "to" to first.name,
+                        "distance" to "%.2f".format(dist),
+                    )
+                    Command.SINGLE_SUCCESS
+                }.then(
+                    Commands.argument("second", ArgumentTypes.player()).executes { ctx ->
+                        val first = ctx.getArgument("first", PlayerSelectorArgumentResolver::class.java)
+                            .resolve(ctx.source).firstOrNull() ?: return@executes 0
+                        val second = ctx.getArgument("second", PlayerSelectorArgumentResolver::class.java)
+                            .resolve(ctx.source).firstOrNull() ?: return@executes 0
+                        if (first.world != second.world) {
+                            context.locale.send(ctx.source.sender, "teleport.distance-different-worlds")
+                            return@executes 0
+                        }
+                        val dist = first.location.distance(second.location)
+                        context.locale.send(
+                            ctx.source.sender,
+                            "teleport.distance-result",
+                            "from" to first.name,
+                            "to" to second.name,
+                            "distance" to "%.2f".format(dist),
+                        )
+                        Command.SINGLE_SUCCESS
+                    }
+                )
+            ).build()
+        registrar.register(
+            context.plugin.pluginMeta,
+            distanceNode,
+            "Measure distance between players or target block",
+            emptyList()
+        )
+
+        // /compass [reset|target]
+        val compassNode = Commands.literal("compass")
+            .requires { it.sender.hasPermission("obsidian.command.compass") || it.sender.hasPermission("obsidian.admin") }
+            .executes { ctx ->
+                val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
+                player.compassTarget = player.location
+                context.locale.send(
+                    player,
+                    "teleport.compass-set",
+                    "x" to player.location.blockX,
+                    "y" to player.location.blockY,
+                    "z" to player.location.blockZ,
+                )
+                Command.SINGLE_SUCCESS
+            }.then(
+                Commands.literal("reset").executes { ctx ->
+                    val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
+                    player.compassTarget = player.world.spawnLocation
+                    context.locale.send(player, "teleport.compass-reset")
+                    Command.SINGLE_SUCCESS
+                }
+            ).then(
+                Commands.argument("target", ArgumentTypes.player()).executes { ctx ->
+                    val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
+                    val target = ctx.getArgument("target", PlayerSelectorArgumentResolver::class.java)
+                        .resolve(ctx.source).firstOrNull() ?: return@executes 0
+                    player.compassTarget = target.location
+                    context.locale.send(
+                        player,
+                        "teleport.compass-set",
+                        "x" to target.location.blockX,
+                        "y" to target.location.blockY,
+                        "z" to target.location.blockZ,
+                    )
+                    Command.SINGLE_SUCCESS
+                }
+            ).build()
+        registrar.register(
+            context.plugin.pluginMeta,
+            compassNode,
+            "Point your compass to a location or player",
+            emptyList()
+        )
+
+        // /setplayerrespawn [target] [clear]
+        val setRespawnNode = Commands.literal("setplayerrespawn")
+            .requires { it.sender.hasPermission("obsidian.command.setplayerrespawn") || it.sender.hasPermission("obsidian.admin") }
+            .executes { ctx ->
+                val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
+                player.setRespawnLocation(player.location, true)
+                context.locale.send(player, "teleport.respawn-set", "target" to player.name)
+                Command.SINGLE_SUCCESS
+            }.then(
+                Commands.argument("target", ArgumentTypes.player()).executes { ctx ->
+                    val sender = ctx.source.sender
+                    val target = ctx.getArgument("target", PlayerSelectorArgumentResolver::class.java)
+                        .resolve(ctx.source).firstOrNull() ?: return@executes 0
+                    val loc = (sender as? Player)?.location ?: target.location
+                    target.setRespawnLocation(loc, true)
+                    context.locale.send(sender, "teleport.respawn-set", "target" to target.name)
+                    Command.SINGLE_SUCCESS
+                }.then(
+                    Commands.literal("clear").executes { ctx ->
+                        val target = ctx.getArgument("target", PlayerSelectorArgumentResolver::class.java)
+                            .resolve(ctx.source).firstOrNull() ?: return@executes 0
+                        target.setRespawnLocation(null, true)
+                        context.locale.send(ctx.source.sender, "teleport.respawn-cleared", "target" to target.name)
+                        Command.SINGLE_SUCCESS
+                    }
+                )
+            ).build()
+        registrar.register(
+            context.plugin.pluginMeta,
+            setRespawnNode,
+            "Set or clear a player's personal respawn location",
+            emptyList(),
+        )
+    }
+
+    private fun sendPosInfo(sender: org.bukkit.command.CommandSender, target: Player): Int {
+        val loc = target.location
+        val chunkX = loc.blockX shr 4
+        val chunkZ = loc.blockZ shr 4
+        val biome = loc.world?.getBiome(loc)?.key()?.value() ?: "unknown"
+        context.locale.send(
+            sender,
+            "teleport.pos-info",
+            "player" to target.name,
+            "world" to (loc.world?.name ?: "world"),
+            "x" to "%.2f".format(loc.x),
+            "y" to "%.2f".format(loc.y),
+            "z" to "%.2f".format(loc.z),
+            "cx" to chunkX,
+            "cz" to chunkZ,
+            "biome" to biome,
+        )
+        return Command.SINGLE_SUCCESS
     }
 }

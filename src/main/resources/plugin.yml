@@ -133,3 +133,24 @@ permissions:
   obsidian.painting.cycle:
     description: Allows shift-right-clicking paintings to cycle art variants
     default: op
+  obsidian.teleport.with:
+    description: Teleports ridden vehicles and leashed entities along with you
+    default: op
+  obsidian.elevator.create:
+    description: Allows creating [elevator] signs
+    default: op
+  obsidian.elevator.use:
+    description: Allows using block and sign elevators
+    default: true
+  obsidian.portal.bypass:
+    description: Allows creating Nether portals in restricted worlds
+    default: op
+  obsidian.worldlimit.bypass.gamemode:
+    description: Bypasses per-world forced gamemode rules
+    default: op
+  obsidian.worldlimit.bypass.fly:
+    description: Bypasses per-world flight restrictions
+    default: op
+  obsidian.worldlimit.bypass.elytra:
+    description: Bypasses per-world elytra restrictions
+    default: op

@@ -4,13 +4,11 @@ import kotlinx.coroutines.launch
 import net.kyori.adventure.text.Component
 import obsidian.core.ObsidianContext
 import obsidian.core.database.SpawnerChargeRecord
-import org.bukkit.Bukkit
 import org.bukkit.GameMode
 import org.bukkit.Material
 import org.bukkit.block.CreatureSpawner
 import org.bukkit.enchantments.Enchantment
 import org.bukkit.entity.EntityType
-import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
@@ -20,7 +18,7 @@ import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.meta.BlockStateMeta
-import java.util.UUID
+import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
@@ -109,7 +107,7 @@ class SpawnerChargeService(private val context: ObsidianContext) : Listener {
         }
 
         val bypassCharges = player.hasPermission("obsidian.spawner.charges.bypass") ||
-            player.hasPermission("obsidian.admin")
+                player.hasPermission("obsidian.admin")
         val current = getCharges(player.uniqueId)
         if (!bypassCharges && current <= 0) {
             event.isCancelled = true
@@ -140,7 +138,13 @@ class SpawnerChargeService(private val context: ObsidianContext) : Listener {
                     bs.spawnedType = spawnedType
                     meta.blockState = bs
                 }
-                meta.displayName(Component.text("${spawnedType.name.lowercase().replaceFirstChar { it.uppercase() }} Spawner"))
+                meta.displayName(
+                    Component.text(
+                        "${
+                            spawnedType.name.lowercase().replaceFirstChar { it.uppercase() }
+                        } Spawner"
+                    )
+                )
                 itemMeta = meta
             }
         }

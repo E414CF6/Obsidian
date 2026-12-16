@@ -60,6 +60,7 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
         registerRankInfo(registrar)
         registerRewards(registrar)
         registerVoteCommands(registrar)
+        registerExpandedPlayTimeAndRanks(registrar)
     }
 
     private fun registerPlayTime(registrar: Commands) {
@@ -712,5 +713,247 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
             "target" to name,
             "votes" to updated.voteCount,
         )
+    }
+
+    private fun registerExpandedPlayTimeAndRanks(registrar: Commands) {
+        // /cplaytime [player]
+        val cPlayTimeNode = Commands.literal("cplaytime")
+            .requires { it.sender.hasPermission("obsidian.command.playtime") || it.sender.hasPermission("obsidian.admin") }
+            .executes { ctx ->
+                val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
+                sendDetailedPlayTime(ctx.source.sender, player.uniqueId, player.name)
+            }.then(
+                Commands.argument("target", StringArgumentType.word()).suggests { ctx, b ->
+                    CommandHelper.suggestOnlinePlayers(ctx.source.sender, b.remaining).forEach(b::suggest)
+                    b.buildFuture()
+                }.executes { ctx ->
+                    val name = StringArgumentType.getString(ctx, "target")
+                    val online = Bukkit.getPlayerExact(name) ?: Bukkit.getPlayer(name)
+                    if (online != null) {
+                        sendDetailedPlayTime(ctx.source.sender, online.uniqueId, online.name)
+                    } else {
+                        CommandHelper.dispatchAsync(context, ctx.source.sender, {
+                            context.userRepository.findByName(name)
+                        }) { user ->
+                            if (user == null) context.locale.send(
+                                ctx.source.sender,
+                                "general.player-not-found",
+                                "player" to name
+                            )
+                            else sendDetailedPlayTime(ctx.source.sender, user.uuid, user.username)
+                        }
+                    }
+                    Command.SINGLE_SUCCESS
+                }
+            ).build()
+        registrar.register(
+            context.plugin.pluginMeta,
+            cPlayTimeNode,
+            "Show detailed playtime and rank progression",
+            emptyList()
+        )
+
+        // /editplaytime <player> <add|take|set> <duration|seconds>
+        val editPtNode = Commands.literal("editplaytime")
+            .requires { it.sender.hasPermission("obsidian.command.editplaytime") || it.sender.hasPermission("obsidian.admin") }
+            .then(
+                Commands.argument("target", StringArgumentType.word()).suggests { ctx, b ->
+                    CommandHelper.suggestOnlinePlayers(ctx.source.sender, b.remaining).forEach(b::suggest)
+                    b.buildFuture()
+                }.then(
+                    Commands.argument("action", StringArgumentType.word()).suggests { _, b ->
+                        listOf("add", "take", "set").filter { it.startsWith(b.remaining, true) }.forEach(b::suggest)
+                        b.buildFuture()
+                    }.then(
+                        Commands.argument("amount", StringArgumentType.word()).executes { ctx ->
+                            val targetName = StringArgumentType.getString(ctx, "target")
+                            val action = StringArgumentType.getString(ctx, "action").lowercase()
+                            val rawAmt = StringArgumentType.getString(ctx, "amount")
+                            val millis = obsidian.core.text.DurationParser.parseMillis(rawAmt)
+                                ?: rawAmt.toLongOrNull()?.let { it * 1000L }
+                                ?: run {
+                                    context.locale.send(
+                                        ctx.source.sender,
+                                        "general.invalid-duration",
+                                        "input" to rawAmt
+                                    )
+                                    return@executes 0
+                                }
+                            val online = Bukkit.getPlayerExact(targetName) ?: Bukkit.getPlayer(targetName)
+                            if (online != null) {
+                                val updated = rankService.editPlayTime(online.uniqueId, online.name, action, millis)
+                                context.locale.send(
+                                    ctx.source.sender,
+                                    "playtime.edited",
+                                    "target" to online.name,
+                                    "total" to TextFormatter.formatDuration(updated.totalMillis),
+                                )
+                            } else {
+                                CommandHelper.dispatchAsync(context, ctx.source.sender, {
+                                    val user =
+                                        context.userRepository.findByName(targetName) ?: return@dispatchAsync null
+                                    rankService.editPlayTime(user.uuid, user.username, action, millis)
+                                }) { updated ->
+                                    if (updated == null) {
+                                        context.locale.send(
+                                            ctx.source.sender,
+                                            "general.player-not-found",
+                                            "player" to targetName
+                                        )
+                                    } else {
+                                        context.locale.send(
+                                            ctx.source.sender,
+                                            "playtime.edited",
+                                            "target" to updated.username,
+                                            "total" to TextFormatter.formatDuration(updated.totalMillis),
+                                        )
+                                    }
+                                }
+                            }
+                            Command.SINGLE_SUCCESS
+                        }
+                    )
+                )
+            ).build()
+        registrar.register(context.plugin.pluginMeta, editPtNode, "Edit a player's stored playtime", emptyList())
+
+        // /ranklist
+        val rankListNode = Commands.literal("ranklist")
+            .requires { it.sender.hasPermission("obsidian.command.rankinfo") || it.sender.hasPermission("obsidian.admin") }
+            .executes { ctx ->
+                val sender = ctx.source.sender
+                val all = rankService.getAllRanks()
+                context.locale.sendRaw(sender, "playtime.ranklist-header", "count" to all.size)
+                for (r in all) {
+                    val req = TextFormatter.formatDuration(r.requiredPlaytimeSeconds * 1000L)
+                    sender.sendMessage(
+                        TextFormatter.format("<gray>- <aqua>${r.displayName}</aqua> (<white>${r.id}</white>): <yellow>$req</yellow>, <green>${r.cost}</green></gray>")
+                    )
+                }
+                Command.SINGLE_SUCCESS
+            }.build()
+        registrar.register(context.plugin.pluginMeta, rankListNode, "List all configured ranks", emptyList())
+
+        // /rankset <player> <rank>
+        val rankSetNode = Commands.literal("rankset")
+            .requires { it.sender.hasPermission("obsidian.command.rankset") || it.sender.hasPermission("obsidian.admin") }
+            .then(
+                Commands.argument("target", StringArgumentType.word()).suggests { ctx, b ->
+                    CommandHelper.suggestOnlinePlayers(ctx.source.sender, b.remaining).forEach(b::suggest)
+                    b.buildFuture()
+                }.then(
+                    Commands.argument("rank", StringArgumentType.word()).suggests { _, b ->
+                        rankService.getAllRanks().map { it.id }.filter { it.startsWith(b.remaining, true) }
+                            .forEach(b::suggest)
+                        b.buildFuture()
+                    }.executes { ctx ->
+                        val targetName = StringArgumentType.getString(ctx, "target")
+                        val rankId = StringArgumentType.getString(ctx, "rank")
+                        val online = Bukkit.getPlayerExact(targetName) ?: Bukkit.getPlayer(targetName)
+                        if (online != null) {
+                            val res = rankService.setRankDirect(online.uniqueId, online.name, rankId, online, true)
+                            if (res == null) context.locale.send(
+                                ctx.source.sender,
+                                "playtime.rank-not-found",
+                                "rank" to rankId
+                            )
+                            else context.locale.send(
+                                ctx.source.sender,
+                                "playtime.rank-set",
+                                "target" to online.name,
+                                "rank" to res.displayName
+                            )
+                        } else {
+                            CommandHelper.dispatchAsync(context, ctx.source.sender, {
+                                val user = context.userRepository.findByName(targetName) ?: return@dispatchAsync null
+                                user.username to rankService.setRankDirect(
+                                    user.uuid,
+                                    user.username,
+                                    rankId,
+                                    null,
+                                    false
+                                )
+                            }) { pair ->
+                                if (pair == null) context.locale.send(
+                                    ctx.source.sender,
+                                    "general.player-not-found",
+                                    "player" to targetName
+                                )
+                                else if (pair.second == null) context.locale.send(
+                                    ctx.source.sender,
+                                    "playtime.rank-not-found",
+                                    "rank" to rankId
+                                )
+                                else context.locale.send(
+                                    ctx.source.sender,
+                                    "playtime.rank-set",
+                                    "target" to pair.first,
+                                    "rank" to pair.second!!.displayName
+                                )
+                            }
+                        }
+                        Command.SINGLE_SUCCESS
+                    }
+                )
+            ).build()
+        registrar.register(context.plugin.pluginMeta, rankSetNode, "Set a player's rank directly", emptyList())
+
+        // /rankdown [player] [rank]
+        val rankDownNode = Commands.literal("rankdown")
+            .requires { it.sender.hasPermission("obsidian.command.rankdown") || it.sender.hasPermission("obsidian.admin") }
+            .executes { ctx ->
+                val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
+                val snap = rankService.getOrLoadSnapshot(player.uniqueId, player.name)
+                val prev = rankService.findPreviousRank(snap.currentRank) ?: run {
+                    context.locale.send(player, "playtime.rank-min")
+                    return@executes 0
+                }
+                rankService.setRankDirect(player.uniqueId, player.name, prev.id, player, false)
+                context.locale.send(player, "playtime.rank-set", "target" to player.name, "rank" to prev.displayName)
+                Command.SINGLE_SUCCESS
+            }.then(
+                Commands.argument("target", StringArgumentType.word()).suggests { ctx, b ->
+                    CommandHelper.suggestOnlinePlayers(ctx.source.sender, b.remaining).forEach(b::suggest)
+                    b.buildFuture()
+                }.executes { ctx ->
+                    val targetName = StringArgumentType.getString(ctx, "target")
+                    val online = Bukkit.getPlayerExact(targetName) ?: Bukkit.getPlayer(targetName)
+                    if (online == null) {
+                        context.locale.send(ctx.source.sender, "general.player-not-found", "player" to targetName)
+                        return@executes 0
+                    }
+                    val snap = rankService.getOrLoadSnapshot(online.uniqueId, online.name)
+                    val prev = rankService.findPreviousRank(snap.currentRank) ?: run {
+                        context.locale.send(ctx.source.sender, "playtime.rank-min")
+                        return@executes 0
+                    }
+                    rankService.setRankDirect(online.uniqueId, online.name, prev.id, online, false)
+                    context.locale.send(
+                        ctx.source.sender,
+                        "playtime.rank-set",
+                        "target" to online.name,
+                        "rank" to prev.displayName
+                    )
+                    Command.SINGLE_SUCCESS
+                }
+            ).build()
+        registrar.register(context.plugin.pluginMeta, rankDownNode, "Demote a player to the previous rank", emptyList())
+    }
+
+    private fun sendDetailedPlayTime(sender: CommandSender, uuid: java.util.UUID, name: String): Int {
+        val snap = rankService.getOrLoadSnapshot(uuid, name)
+        val curRank = rankService.getRank(snap.currentRank)?.displayName ?: snap.currentRank
+        val nextRank =
+            rankService.getRank(snap.currentRank)?.nextRank?.let { rankService.getRank(it)?.displayName ?: it } ?: "-"
+        context.locale.send(
+            sender,
+            "playtime.cplaytime-info",
+            "target" to name,
+            "total" to TextFormatter.formatDuration(snap.totalMillis),
+            "daily" to TextFormatter.formatDuration(snap.dailyMillis),
+            "rank" to curRank,
+            "next" to nextRank,
+        )
+        return Command.SINGLE_SUCCESS
     }
 }

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.StringReader
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.UUID
+import java.util.*
 
 class MobFarmModuleTest {
 
@@ -108,12 +108,22 @@ class MobFarmModuleTest {
         assertEquals(9, entry.cooldown)
 
         // Idle longer than cooldown * 50 + 100 resets to default
-        val idleEntry = HopperTrackerEntry(triggerCount = 5, triggerCountSinceLastUpdate = 2, cooldown = 20, lastTransferMs = 1_000L)
+        val idleEntry = HopperTrackerEntry(
+            triggerCount = 5,
+            triggerCountSinceLastUpdate = 2,
+            cooldown = 20,
+            lastTransferMs = 1_000L
+        )
         val resetCd = HopperControlService.updateEntryCooldown(idleEntry, 2_500L, defaultCd, slowest, adjustEvery)
         assertEquals(defaultCd, resetCd)
 
         // Clamp at slowestRate
-        val maxEntry = HopperTrackerEntry(triggerCount = 5, triggerCountSinceLastUpdate = 2, cooldown = slowest, lastTransferMs = 1_000L)
+        val maxEntry = HopperTrackerEntry(
+            triggerCount = 5,
+            triggerCountSinceLastUpdate = 2,
+            cooldown = slowest,
+            lastTransferMs = 1_000L
+        )
         val clampedCd = HopperControlService.updateEntryCooldown(maxEntry, 1_100L, defaultCd, slowest, adjustEvery)
         assertEquals(slowest, clampedCd)
     }
@@ -206,7 +216,11 @@ class MobFarmModuleTest {
         val logger = MobFarmLogWriter(tempDir.toFile())
         try {
             val logFolder = tempDir.resolve("logs/mobfarm").toFile()
-            logger.writeLine(logFolder, "2026_11_21", MobFarmLogWriter.formatLogLine(1_700_000_000_000L, "Steve", 12, "Zombie:12"))
+            logger.writeLine(
+                logFolder,
+                "2026_11_21",
+                MobFarmLogWriter.formatLogLine(1_700_000_000_000L, "Steve", 12, "Zombie:12")
+            )
             val logFile = logFolder.toPath().resolve("2026_11_21.log")
             assertTrue(Files.exists(logFile))
             val content = Files.readString(logFile)

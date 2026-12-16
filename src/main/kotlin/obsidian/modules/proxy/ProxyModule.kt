@@ -11,17 +11,23 @@ import obsidian.core.text.TextFormatter
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import org.bukkit.plugin.messaging.PluginMessageListener
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Phase 6 Cross-Server Proxy messaging module (BungeeCord / Velocity modern plugin channel).
- * Provides `/server <name>`, `/sendall <server>`, and `/bbroadcast <message>`.
+ * Provides `/server <name>`, `/sendall <server>`, `/bbroadcast <message>`, and `/serverlist`.
  */
 class ProxyModule(private val context: ObsidianContext) : ObsidianModule, PluginMessageListener {
 
     override val id: String = "proxy"
-    override val description: String = "BungeeCord/Velocity plugin messaging (/server, /sendall, /bbroadcast)"
+    override val description: String =
+        "BungeeCord/Velocity plugin messaging (/server, /sendall, /bbroadcast, /serverlist)"
+
+    private val knownServers = ConcurrentHashMap<String, Int>()
 
     override fun onEnable() {
         val messenger = Bukkit.getMessenger()
@@ -37,7 +43,32 @@ class ProxyModule(private val context: ObsidianContext) : ObsidianModule, Plugin
     }
 
     override fun onPluginMessageReceived(channel: String, player: Player, message: ByteArray) {
-        // Channel registered so proxy replies/server responses can be accepted cleanly without warnings.
+        if (channel != CHANNEL) return
+        runCatching {
+            DataInputStream(ByteArrayInputStream(message)).use { input ->
+                val sub = input.readUTF()
+                when (sub) {
+                    "GetServers" -> {
+                        val list = input.readUTF().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                        for (srv in list) {
+                            knownServers.putIfAbsent(srv, 0)
+                            player.sendPluginMessage(context.plugin, CHANNEL, encodeStrings("PlayerCount", srv))
+                        }
+                    }
+
+                    "PlayerCount" -> {
+                        val srv = input.readUTF()
+                        val count = input.readInt()
+                        knownServers[srv] = count
+                    }
+                }
+            }
+        }
+    }
+
+    fun requestServerList() {
+        val carrier = Bukkit.getOnlinePlayers().firstOrNull() ?: return
+        carrier.sendPluginMessage(context.plugin, CHANNEL, encodeStrings("GetServers"))
     }
 
     fun sendToServer(player: Player, targetServer: String) {
@@ -100,6 +131,28 @@ class ProxyModule(private val context: ObsidianContext) : ObsidianModule, Plugin
                     Command.SINGLE_SUCCESS
                 }).build()
         registrar.register(context.plugin.pluginMeta, bcNode, "Broadcast a message across proxy servers", emptyList())
+
+        val serverListNode = Commands.literal("serverlist")
+            .requires { it.sender.hasPermission("obsidian.command.serverlist") || it.sender.hasPermission("obsidian.admin") }
+            .executes { ctx ->
+                requestServerList()
+                val sender = ctx.source.sender
+                context.locale.sendRaw(sender, "proxy.serverlist-header", "count" to knownServers.size)
+                if (knownServers.isEmpty()) {
+                    sender.sendMessage(TextFormatter.format("<gray>- ${Bukkit.getServer().name} (${Bukkit.getOnlinePlayers().size})</gray>"))
+                } else {
+                    knownServers.entries.sortedBy { it.key.lowercase() }.forEach { (srv, cnt) ->
+                        sender.sendMessage(TextFormatter.format("<gray>- <aqua>$srv</aqua>: <white>$cnt</white></gray>"))
+                    }
+                }
+                Command.SINGLE_SUCCESS
+            }.build()
+        registrar.register(
+            context.plugin.pluginMeta,
+            serverListNode,
+            "List known proxy backend servers and player counts",
+            emptyList()
+        )
     }
 
     companion object {

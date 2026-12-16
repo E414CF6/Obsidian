@@ -372,6 +372,7 @@ class ModerationService(private val context: ObsidianContext) {
             ),
         )
         target.onlinePlayer?.let { p ->
+            context.getService<obsidian.modules.automation.EventActionService>()?.dispatchEvent("ban", p)
             context.scheduler.runForEntity(p) { p.kick(kickComponent) }
         }
         if (ipBan && record.targetIp != null) {

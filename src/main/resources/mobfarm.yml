@@ -17,7 +17,7 @@ entity-spawn:
 remove-existing: true
 
 # Chunks excluded from entity checks (format: "worldName:chunkX:chunkZ")
-excluded-chunks: []
+excluded-chunks: [ ]
 
 auto-clean:
   # Periodically check chunks around online players for overcrowded farms

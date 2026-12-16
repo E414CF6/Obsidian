@@ -2,19 +2,10 @@ package obsidian
 
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.arguments.StringArgumentType
-import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
 import io.papermc.paper.plugin.configuration.PluginMeta
-import obsidian.core.command.AliasMatcher
-import obsidian.core.command.CommandAliasEntry
-import obsidian.core.command.CommandAliasType
-import obsidian.core.command.ObsidianCommandRegistrar
-import obsidian.core.command.ObsidianCommandRegistry
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotNull
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
+import obsidian.core.command.*
+import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import java.lang.reflect.Proxy
 

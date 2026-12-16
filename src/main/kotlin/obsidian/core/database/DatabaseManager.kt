@@ -278,6 +278,50 @@ class DatabaseManager(
                     );
                     """.trimIndent()
                 )
+                st.executeUpdate(
+                    """
+                    CREATE TABLE IF NOT EXISTS `${table("player_meta")}` (
+                        `uuid` VARCHAR(36) NOT NULL,
+                        `meta_key` VARCHAR(128) NOT NULL,
+                        `meta_value` $longTextType NOT NULL,
+                        `updated_at` BIGINT NOT NULL DEFAULT 0,
+                        PRIMARY KEY (`uuid`, `meta_key`)
+                    );
+                    """.trimIndent()
+                )
+                st.executeUpdate(
+                    """
+                    CREATE TABLE IF NOT EXISTS `${table("player_options")}` (
+                        `uuid` VARCHAR(36) NOT NULL PRIMARY KEY,
+                        `options_data` $longTextType NOT NULL,
+                        `updated_at` BIGINT NOT NULL DEFAULT 0
+                    );
+                    """.trimIndent()
+                )
+                st.executeUpdate(
+                    """
+                    CREATE TABLE IF NOT EXISTS `${table("timed_effects")}` (
+                        `uuid` VARCHAR(36) NOT NULL,
+                        `effect_type` VARCHAR(24) NOT NULL,
+                        `expires_at` BIGINT NOT NULL DEFAULT 0,
+                        `updated_at` BIGINT NOT NULL DEFAULT 0,
+                        PRIMARY KEY (`uuid`, `effect_type`)
+                    );
+                    """.trimIndent()
+                )
+                st.executeUpdate(
+                    """
+                    CREATE TABLE IF NOT EXISTS `${table("chat_rooms")}` (
+                        `room_name` VARCHAR(64) NOT NULL PRIMARY KEY,
+                        `owner_uuid` VARCHAR(36),
+                        `is_private` BOOLEAN NOT NULL DEFAULT FALSE,
+                        `is_locked` BOOLEAN NOT NULL DEFAULT FALSE,
+                        `is_persistent` BOOLEAN NOT NULL DEFAULT FALSE,
+                        `members_csv` $longTextType NOT NULL,
+                        `updated_at` BIGINT NOT NULL DEFAULT 0
+                    );
+                    """.trimIndent()
+                )
                 if (dialect == DatabaseDialect.SQLITE) {
                     st.executeUpdate(
                         "CREATE INDEX IF NOT EXISTS `idx_${tablePrefix}users_name` ON `${table("users")}` (`username`);"

@@ -107,7 +107,10 @@ class DeliveryService(private val context: ObsidianContext) : Listener {
         val totalPages = ceil(pending.size.toDouble() / perPage).toInt().coerceAtLeast(1)
         val page = requestedPage.coerceIn(1, totalPages)
         val window = MenuWindow(
-            context.locale.component("economy.delivery-gui-title", mapOf("page" to page.toString(), "pages" to totalPages.toString())),
+            context.locale.component(
+                "economy.delivery-gui-title",
+                mapOf("page" to page.toString(), "pages" to totalPages.toString())
+            ),
             6,
         )
         val filler = ItemStack(Material.GRAY_STAINED_GLASS_PANE).apply {

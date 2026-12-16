@@ -15,6 +15,7 @@ import obsidian.core.database.ChatProfileRecord
 import obsidian.core.database.PunishmentType
 import obsidian.core.text.DurationParser
 import obsidian.core.text.TextFormatter
+import obsidian.core.user.PlayerOption
 import obsidian.integration.PlaceholderService
 import obsidian.modules.moderation.ModerationService
 import org.bukkit.Bukkit
@@ -238,7 +239,8 @@ class ChatService(
             return
         }
         val targetProfile = getProfile(target.uniqueId)
-        if (!targetProfile.msgToggle && !sender.hasPermission("obsidian.admin")) {
+        val acceptsPm = targetProfile.msgToggle && context.playerOptions.isEnabled(target, PlayerOption.ACCEPTING_PM)
+        if (!acceptsPm && !sender.hasPermission("obsidian.admin")) {
             context.locale.send(sender, "chat.msg-disabled-target", "target" to target.name)
             return
         }
@@ -263,6 +265,9 @@ class ChatService(
                 mapOf("sender" to sender.name, "target" to target.name, "message" to message),
             )
             target.sendMessage(recvComp)
+            if (context.playerOptions.isEnabled(target, PlayerOption.PM_SOUND)) {
+                target.playSound(target.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.3f)
+            }
             lastMessagedBy[target.uniqueId] = sender.uniqueId
         }
         lastMessagedBy[sender.uniqueId] = target.uniqueId
@@ -357,7 +362,14 @@ class ChatService(
         var displayText = filteredText
 
         // Remove viewers who ignore the sender or have silenced public chat (unless shadow-muted already filtered)
-        if (!player.hasPermission("obsidian.ignore.bypass") && !player.hasPermission("obsidian.admin")) {
+        val room = context.getService<ChatRoomService>()?.getPlayerRoom(player.uniqueId)
+        if (room != null) {
+            event.viewers().removeIf { viewer ->
+                viewer is Player && viewer.uniqueId != player.uniqueId &&
+                        !room.members.contains(viewer.uniqueId) &&
+                        !context.playerOptions.isEnabled(viewer, PlayerOption.CHAT_SPY)
+            }
+        } else if (!player.hasPermission("obsidian.ignore.bypass") && !player.hasPermission("obsidian.admin")) {
             event.viewers().removeIf { viewer ->
                 viewer is Player && viewer.uniqueId != player.uniqueId &&
                         (isIgnoring(viewer.uniqueId, player.uniqueId) || isSilenced(viewer.uniqueId))
@@ -388,6 +400,7 @@ class ChatService(
                 }
             }
             for (target in mentioned) {
+                if (!context.playerOptions.isEnabled(target, PlayerOption.TAG_SOUND)) continue
                 context.scheduler.runForEntity(target) {
                     if (target.isOnline) {
                         target.playSound(target.location, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.2f)
@@ -430,7 +443,10 @@ class ChatService(
             renderedPrefix = renderedPrefix.hoverEvent(HoverEvent.showText(hoverComp))
         }
         val renderedSuffix = if (suffixPart.isEmpty()) Component.empty() else TextFormatter.format(suffixPart)
-        val baseLine = Component.empty().append(renderedPrefix).append(messageComp).append(renderedSuffix)
+        val basePrefix = if (room != null) {
+            TextFormatter.format("<dark_aqua>[${room.name}]</dark_aqua> ").append(renderedPrefix)
+        } else renderedPrefix
+        val baseLine = Component.empty().append(basePrefix).append(messageComp).append(renderedSuffix)
 
         val signedMsg = event.signedMessage()
         val msgId = if (signedMsg.canDelete()) recordSignedMessage(signedMsg) else null

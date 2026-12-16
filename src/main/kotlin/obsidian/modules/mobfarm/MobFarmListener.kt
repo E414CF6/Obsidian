@@ -201,13 +201,13 @@ class MobFarmListener(
 
     private fun hasBuildPermission(player: Player, entityKey: String): Boolean =
         player.hasPermission("obsidian.admin") ||
-            player.hasPermission("obsidian.mobfarm.build.$entityKey") ||
-            player.hasPermission("obsidian.mobfarm.build.*")
+                player.hasPermission("obsidian.mobfarm.build.$entityKey") ||
+                player.hasPermission("obsidian.mobfarm.build.*")
 
     private fun hasBypassPermission(player: Player, entityKey: String): Boolean =
         player.hasPermission("obsidian.admin") ||
-            player.hasPermission("obsidian.mobfarm.bypasslimit.$entityKey") ||
-            player.hasPermission("obsidian.mobfarm.bypasslimit.*")
+                player.hasPermission("obsidian.mobfarm.bypasslimit.$entityKey") ||
+                player.hasPermission("obsidian.mobfarm.bypasslimit.*")
 
     private fun findNearestPlayer(loc: Location, maxDistance: Double): Player? {
         val world = loc.world ?: return null

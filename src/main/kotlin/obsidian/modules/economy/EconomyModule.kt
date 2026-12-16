@@ -71,6 +71,7 @@ class EconomyModule(private val context: ObsidianContext) : ObsidianModule {
         registerCheque(registrar)
         registerWorth(registrar)
         registerSetWorth(registrar)
+        registerWorthExtended(registrar)
         registerSell(registrar)
         registerDelivery(registrar)
     }
@@ -889,5 +890,95 @@ class EconomyModule(private val context: ObsidianContext) : ObsidianModule {
             deliveryService.sendDelivery(sender.name, target.uniqueId, itemCopy.clone(), message)
         }
         context.locale.send(sender, "economy.delivery-sent-all", "count" to targets.size)
+    }
+
+    private fun registerWorthExtended(registrar: Commands) {
+        // /generateworth
+        val genNode = Commands.literal("generateworth")
+            .requires { it.sender.hasPermission("obsidian.command.setworth") || it.sender.hasPermission("obsidian.admin") }
+            .executes { ctx ->
+                val count = worthService.generateWorthFromRecipes()
+                context.locale.send(ctx.source.sender, "economy.worth-generated", "count" to count)
+                Command.SINGLE_SUCCESS
+            }.build()
+        registrar.register(
+            context.plugin.pluginMeta,
+            genNode,
+            "Auto-generate item worth from crafting recipes",
+            emptyList()
+        )
+
+        // /setenchantworth <enchantment> <price>
+        val enchReg = io.papermc.paper.registry.RegistryAccess.registryAccess()
+            .getRegistry(io.papermc.paper.registry.RegistryKey.ENCHANTMENT)
+        val setEnchNode = Commands.literal("setenchantworth")
+            .requires { it.sender.hasPermission("obsidian.command.setworth") || it.sender.hasPermission("obsidian.admin") }
+            .then(
+                Commands.argument("enchant", StringArgumentType.word()).suggests { _, b ->
+                    enchReg.map { it.key().value() }.filter { it.startsWith(b.remaining, true) }.forEach(b::suggest)
+                    b.buildFuture()
+                }.then(
+                    Commands.argument("price", DoubleArgumentType.doubleArg(0.0)).executes { ctx ->
+                        val enchant = StringArgumentType.getString(ctx, "enchant")
+                        val price = DoubleArgumentType.getDouble(ctx, "price")
+                        worthService.setEnchantWorth(enchant, price)
+                        context.locale.send(
+                            ctx.source.sender,
+                            "economy.enchantworth-set",
+                            "enchant" to enchant.lowercase(),
+                            "price" to economyService.formatMoney(price),
+                        )
+                        Command.SINGLE_SUCCESS
+                    }
+                )
+            ).build()
+        registrar.register(
+            context.plugin.pluginMeta,
+            setEnchNode,
+            "Set sell price bonus per enchantment level",
+            emptyList()
+        )
+
+        // /worthlist [missing|page]
+        val worthListNode = Commands.literal("worthlist")
+            .requires { it.sender.hasPermission("obsidian.command.worth") || it.sender.hasPermission("obsidian.admin") }
+            .executes { ctx -> sendWorthList(ctx.source.sender, missing = false, page = 1) }
+            .then(
+                Commands.literal("-missing").executes { ctx ->
+                    sendWorthList(ctx.source.sender, missing = true, page = 1)
+                }
+            ).then(
+                Commands.argument("page", IntegerArgumentType.integer(1)).executes { ctx ->
+                    sendWorthList(
+                        ctx.source.sender,
+                        missing = false,
+                        page = IntegerArgumentType.getInteger(ctx, "page")
+                    )
+                }
+            ).build()
+        registrar.register(context.plugin.pluginMeta, worthListNode, "List priced or unpriced materials", emptyList())
+    }
+
+    private fun sendWorthList(sender: CommandSender, missing: Boolean, page: Int): Int {
+        val pageSize = 12
+        val start = ((page - 1) * pageSize).coerceAtLeast(0)
+        if (missing) {
+            val items = worthService.getUnpricedMaterials()
+            context.locale.sendRaw(sender, "economy.worthlist-missing-header", "count" to items.size, "page" to page)
+            items.drop(start).take(pageSize).forEach { mat ->
+                sender.sendMessage(obsidian.core.text.TextFormatter.format("<gray>- ${mat.name.lowercase()}</gray>"))
+            }
+        } else {
+            val items = worthService.getPricedMaterials()
+            context.locale.sendRaw(sender, "economy.worthlist-header", "count" to items.size, "page" to page)
+            items.drop(start).take(pageSize).forEach { (mat, price) ->
+                sender.sendMessage(
+                    obsidian.core.text.TextFormatter.format(
+                        "<gray>- <white>${mat.name.lowercase()}</white>: <green>${economyService.formatMoney(price)}</green></gray>"
+                    )
+                )
+            }
+        }
+        return Command.SINGLE_SUCCESS
     }
 }

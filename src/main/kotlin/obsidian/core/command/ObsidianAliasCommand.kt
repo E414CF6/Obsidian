@@ -3,7 +3,7 @@ package obsidian.core.command
 import org.bukkit.Location
 import org.bukkit.command.CommandSender
 import org.bukkit.command.defaults.BukkitCommand
-import java.util.Locale
+import java.util.*
 
 /**
  * Dynamic [BukkitCommand] proxy registered into `CommandMap` for each enabled alias in

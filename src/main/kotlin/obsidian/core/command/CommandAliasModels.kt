@@ -1,6 +1,6 @@
 package obsidian.core.command
 
-import java.util.Locale
+import java.util.*
 import java.util.regex.Pattern
 
 /**

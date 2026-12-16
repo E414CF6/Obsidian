@@ -51,6 +51,7 @@ class DatabaseBackupAndMigrationService(private val context: ObsidianContext) {
                 File(context.plugin.dataFolder, cfg.sqliteFile),
                 "obsidian_",
             )
+
             DatabaseDialect.MYSQL, DatabaseDialect.MARIADB -> {
                 val ssl = if (cfg.mysqlUseSsl) "true" else "false"
                 val hc = HikariConfig().apply {
@@ -123,6 +124,10 @@ class DatabaseBackupAndMigrationService(private val context: ObsidianContext) {
             "spawner_charges",
             "player_alerts",
             "ip_locks",
+            "player_meta",
+            "player_options",
+            "timed_effects",
+            "chat_rooms",
         )
 
         suspend fun collectStatsFor(db: DatabaseManager): Map<String, Long> {
@@ -170,8 +175,7 @@ class DatabaseBackupAndMigrationService(private val context: ObsidianContext) {
                                 val cols = rs.metaData.columnCount
                                 while (rs.next()) {
                                     val vals = (1..cols).joinToString(", ") { i ->
-                                        val v = rs.getObject(i)
-                                        when (v) {
+                                        when (val v = rs.getObject(i)) {
                                             null -> "NULL"
                                             is Number -> v.toString()
                                             else -> "'${v.toString().replace("'", "''")}'"
@@ -268,6 +272,7 @@ class DatabaseBackupAndMigrationService(private val context: ObsidianContext) {
                     economyRepo,
                     chatProfileRepo,
                 )
+
                 "cmi" -> importFromCmi(
                     File(pluginsDir, "CMI"),
                     userRepo,
@@ -276,6 +281,7 @@ class DatabaseBackupAndMigrationService(private val context: ObsidianContext) {
                     economyRepo,
                     chatProfileRepo,
                 )
+
                 else -> ImportReport(source, 0, 0, 0)
             }
         }
@@ -328,10 +334,14 @@ class DatabaseBackupAndMigrationService(private val context: ObsidianContext) {
                     val username =
                         yml.getString("last-account-name") ?: yml.getString("lastAccountName") ?: uuid.toString()
                     val existing = userRepo.findByUuid(uuid)
-                    importedUsers.add(existing?.apply { this.username = username } ?: UserProfile(uuid = uuid, username = username))
+                    importedUsers.add(existing?.apply { this.username = username } ?: UserProfile(
+                        uuid = uuid,
+                        username = username
+                    ))
 
                     val balStr = yml.getString("money")
-                    val importedBal = balStr?.toDoubleOrNull() ?: if (yml.contains("money")) yml.getDouble("money") else null
+                    val importedBal =
+                        balStr?.toDoubleOrNull() ?: if (yml.contains("money")) yml.getDouble("money") else null
                     if (importedBal != null) {
                         importedBalances.add(EconomyRecord(uuid = uuid, username = username, balance = importedBal))
                     }
@@ -339,7 +349,12 @@ class DatabaseBackupAndMigrationService(private val context: ObsidianContext) {
                     val nick = yml.getString("nickname")
                     if (!nick.isNullOrBlank() && chatProfileRepo != null) {
                         val existingChat = chatProfileRepo.findByUuid(uuid) ?: ChatProfileRecord(uuid = uuid)
-                        chatProfileRepo.upsert(existingChat.copy(nickname = nick, updatedAt = System.currentTimeMillis()))
+                        chatProfileRepo.upsert(
+                            existingChat.copy(
+                                nickname = nick,
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        )
                     }
                     users++
 
@@ -410,15 +425,29 @@ class DatabaseBackupAndMigrationService(private val context: ObsidianContext) {
                     val yml = YamlConfiguration.loadConfiguration(file)
                     val name = yml.getString("Name") ?: uuid.toString()
                     val existing = userRepo.findByUuid(uuid)
-                    importedUsers.add(existing?.apply { this.username = name } ?: UserProfile(uuid = uuid, username = name))
+                    importedUsers.add(existing?.apply { this.username = name } ?: UserProfile(
+                        uuid = uuid,
+                        username = name
+                    ))
 
                     if (yml.contains("Balance")) {
-                        importedBalances.add(EconomyRecord(uuid = uuid, username = name, balance = yml.getDouble("Balance")))
+                        importedBalances.add(
+                            EconomyRecord(
+                                uuid = uuid,
+                                username = name,
+                                balance = yml.getDouble("Balance")
+                            )
+                        )
                     }
                     val nick = yml.getString("NickName")
                     if (!nick.isNullOrBlank() && chatProfileRepo != null) {
                         val existingChat = chatProfileRepo.findByUuid(uuid) ?: ChatProfileRecord(uuid = uuid)
-                        chatProfileRepo.upsert(existingChat.copy(nickname = nick, updatedAt = System.currentTimeMillis()))
+                        chatProfileRepo.upsert(
+                            existingChat.copy(
+                                nickname = nick,
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        )
                     }
                     users++
 

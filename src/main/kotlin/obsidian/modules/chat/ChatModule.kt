@@ -36,11 +36,22 @@ class ChatModule(private val context: ObsidianContext) : ObsidianModule {
     val customTextService = CustomTextService(context)
     val mailService = MailService(context)
     val notificationService = NotificationService(context)
+    val chatRoomService = ChatRoomService(context)
+    private val expandedCommands = ChatExpandedCommands(
+        context,
+        chatService,
+        chatRoomService,
+        customTextService,
+        tabListService,
+    )
 
     override fun onEnable() {
         context.registerService(chatService)
         context.registerService(chatBubbleService)
         context.registerService(notificationService)
+        context.registerService(customTextService)
+        context.registerService(chatRoomService)
+        chatRoomService.loadPersistent()
         mailService.load()
         val interval = tabListService.updateIntervalSeconds
         context.scheduler.runGlobalTimer(interval, interval) {
@@ -76,6 +87,7 @@ class ChatModule(private val context: ObsidianContext) : ObsidianModule {
         registerAnnouncementCommands(registrar)
         registerCustomText(registrar)
         registerNotifications(registrar)
+        expandedCommands.registerAll(registrar)
     }
 
     private fun registerPrivateMessaging(registrar: Commands) {

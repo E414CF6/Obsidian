@@ -7,7 +7,7 @@ import obsidian.core.database.StoredLocation
 import obsidian.modules.teleport.SpawnService
 import obsidian.modules.visual.PortalService
 import org.bukkit.Bukkit
-import java.util.Optional
+import java.util.*
 import java.util.function.Consumer
 
 /**
@@ -19,18 +19,23 @@ class MapMarkerService(private val context: ObsidianContext) {
     @Volatile
     var enabled: Boolean = true
         private set
+
     @Volatile
     var blueMapEnabled: Boolean = true
         private set
+
     @Volatile
     var dynmapEnabled: Boolean = true
         private set
+
     @Volatile
     var showWarps: Boolean = true
         private set
+
     @Volatile
     var showSpawn: Boolean = true
         private set
+
     @Volatile
     var showPortals: Boolean = true
         private set
@@ -145,12 +150,14 @@ class MapMarkerService(private val context: ObsidianContext) {
                     if (blueMap == null) continue
                     val markerSets = blueMap.javaClass.getMethod("getMarkerSets").invoke(blueMap)
                         ?: continue
+
                     @Suppress("UNCHECKED_CAST")
                     val setMap = markerSets as? MutableMap<String, Any> ?: continue
                     val builder = markerSetClass.getMethod("builder").invoke(null)
                     builder.javaClass.getMethod("label", String::class.java).invoke(builder, "Obsidian Markers")
                     val markerSet = builder.javaClass.getMethod("build").invoke(builder)
                     val markersMethod = markerSet.javaClass.getMethod("getMarkers")
+
                     @Suppress("UNCHECKED_CAST")
                     val markerMap = markersMethod.invoke(markerSet) as? MutableMap<String, Any> ?: continue
 
@@ -207,7 +214,8 @@ class MapMarkerService(private val context: ObsidianContext) {
 
             // Recreate markers cleanly
             @Suppress("UNCHECKED_CAST")
-            val currentMarkers = (markerSet.javaClass.getMethod("getMarkers").invoke(markerSet) as? Collection<Any>)?.toList()
+            val currentMarkers =
+                (markerSet.javaClass.getMethod("getMarkers").invoke(markerSet) as? Collection<Any>)?.toList()
             currentMarkers?.forEach { m ->
                 runCatching { m.javaClass.getMethod("deleteMarker").invoke(m) }
             }

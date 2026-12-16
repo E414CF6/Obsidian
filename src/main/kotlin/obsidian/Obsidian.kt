@@ -22,6 +22,7 @@ import obsidian.modules.teleport.TeleportModule
 import obsidian.modules.utility.UtilityModule
 import obsidian.modules.visual.VisualModule
 import obsidian.modules.warp.WarpModule
+import obsidian.modules.world.WorldModule
 import org.bukkit.Bukkit
 import org.bukkit.plugin.ServicePriority
 import org.bukkit.plugin.java.JavaPlugin
@@ -45,6 +46,7 @@ class ObsidianPlugin : JavaPlugin() {
         // Register global Phase 0 listeners
         val pm = Bukkit.getPluginManager()
         pm.registerEvents(ctx.users, this)
+        pm.registerEvents(ctx.playerOptions, this)
         pm.registerEvents(ctx.warmups, this)
         pm.registerEvents(ctx.commandAliases, this)
         pm.registerEvents(ctx.actionBar, this)
@@ -70,6 +72,7 @@ class ObsidianPlugin : JavaPlugin() {
         val proxyModule = ProxyModule(ctx)
         val statsModule = StatsModule(ctx)
         val mobFarmModule = MobFarmModule(ctx)
+        val worldModule = WorldModule(ctx)
 
         ctx.modules.register(teleportModule)
         ctx.modules.register(homeModule)
@@ -86,6 +89,7 @@ class ObsidianPlugin : JavaPlugin() {
         ctx.modules.register(proxyModule)
         ctx.modules.register(statsModule)
         ctx.modules.register(mobFarmModule)
+        ctx.modules.register(worldModule)
 
         ctx.modules.enableAll()
         ctx.mapMarkers.registerAndSync()

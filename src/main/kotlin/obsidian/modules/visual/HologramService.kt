@@ -24,6 +24,7 @@ data class HologramDefinition(
     val id: String,
     var location: StoredLocation,
     val lines: MutableList<String>,
+    val pages: MutableList<MutableList<String>> = mutableListOf(),
     var billboard: Display.Billboard = Display.Billboard.CENTER,
     var lineWidth: Int = 240,
     var seeThrough: Boolean = false,
@@ -41,6 +42,7 @@ class HologramService(private val context: ObsidianContext) : Listener {
     private val hologramKey = NamespacedKey(context.plugin, "hologram_id")
     private val definitions = LinkedHashMap<String, HologramDefinition>()
     private val spawnedEntityIds = ConcurrentHashMap<String, UUID>()
+    private val currentPages = ConcurrentHashMap<String, Int>()
     private var refreshTask: ScheduledTask? = null
 
     init {
@@ -61,10 +63,18 @@ class HologramService(private val context: ObsidianContext) : Listener {
                 Display.Billboard.valueOf((node.getString("billboard") ?: "CENTER").uppercase())
             }.getOrDefault(Display.Billboard.CENTER)
             val bg = if (node.contains("background-argb")) node.getInt("background-argb") else 0x55000000
+            val extraPages = mutableListOf<MutableList<String>>()
+            node.getConfigurationSection("pages")?.let { pSec ->
+                for (pKey in pSec.getKeys(false).sortedBy { it.toIntOrNull() ?: Int.MAX_VALUE }) {
+                    val pLines = pSec.getStringList(pKey)
+                    if (pLines.isNotEmpty()) extraPages.add(pLines.toMutableList())
+                }
+            }
             definitions[key.lowercase()] = HologramDefinition(
                 id = key,
                 location = loc,
                 lines = lines,
+                pages = extraPages,
                 billboard = billboard,
                 lineWidth = node.getInt("line-width", 240).coerceIn(40, 1024),
                 seeThrough = node.getBoolean("see-through", false),
@@ -210,9 +220,38 @@ class HologramService(private val context: ObsidianContext) : Listener {
         }
     }
 
+    fun getPageCount(def: HologramDefinition): Int = 1 + def.pages.size
+
+    fun getCurrentPage(id: String): Int = currentPages[id.lowercase()] ?: 1
+
+    fun setPage(id: String, requested: Int): Int? {
+        val def = getHologram(id) ?: return null
+        val total = getPageCount(def)
+        val clamped = requested.coerceIn(1, total)
+        currentPages[def.id.lowercase()] = clamped
+        updateDisplayText(def)
+        return clamped
+    }
+
+    fun stepPage(id: String, delta: Int): Int? {
+        val def = getHologram(id) ?: return null
+        val total = getPageCount(def)
+        val cur = getCurrentPage(def.id)
+        val next = (((cur - 1 + delta) % total) + total) % total + 1
+        currentPages[def.id.lowercase()] = next
+        updateDisplayText(def)
+        return next
+    }
+
     internal fun renderComponent(def: HologramDefinition): Component {
         val ph = context.getService<PlaceholderService>()
-        val renderedLines = def.lines.map { line ->
+        val pageIdx = getCurrentPage(def.id)
+        val activeLines = if (pageIdx <= 1 || pageIdx - 2 !in def.pages.indices) {
+            def.lines
+        } else {
+            def.pages[pageIdx - 2]
+        }
+        val renderedLines = activeLines.map { line ->
             val withPlaceholders = ph?.applyPlaceholders(null, line) ?: line
             TextFormatter.format(withPlaceholders)
         }

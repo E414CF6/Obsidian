@@ -37,6 +37,7 @@ class WarpModule(
         registerWarpGroups(registrar)
         registerSetWarp(registrar)
         registerSetWarpGroup(registrar)
+        registerEditWarp(registrar)
         registerRemoveWarp(registrar)
     }
 
@@ -177,6 +178,40 @@ class WarpModule(
             "Change the group of an existing warp",
             emptyList(),
         )
+    }
+
+    private fun registerEditWarp(registrar: Commands) {
+        val node = Commands.literal("editwarp")
+            .requires { it.sender.hasPermission("obsidian.command.setwarp") || it.sender.hasPermission("obsidian.admin") }
+            .then(
+                Commands.argument("name", StringArgumentType.word()).suggests { ctx, builder ->
+                    warpService.getAccessibleWarps(ctx.source.sender).map { it.name }
+                        .filter { it.startsWith(builder.remaining, ignoreCase = true) }.forEach { builder.suggest(it) }
+                    builder.buildFuture()
+                }.executes { ctx ->
+                    val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
+                    val name = StringArgumentType.getString(ctx, "name")
+                    val warp = warpService.getWarp(name) ?: run {
+                        context.locale.send(player, "warp.not-found", "warp" to name)
+                        return@executes 0
+                    }
+                    warpService.openWarpEditorDialog(player, warp)
+                    Command.SINGLE_SUCCESS
+                }.then(
+                    Commands.argument("newName", StringArgumentType.word()).executes { ctx ->
+                        val sender = ctx.source.sender
+                        val oldName = StringArgumentType.getString(ctx, "name")
+                        val newName = StringArgumentType.getString(ctx, "newName")
+                        if (warpService.renameWarp(oldName, newName)) {
+                            context.locale.send(sender, "warp.renamed", "old" to oldName, "new" to newName)
+                        } else {
+                            context.locale.send(sender, "warp.rename-failed", "old" to oldName, "new" to newName)
+                        }
+                        Command.SINGLE_SUCCESS
+                    }
+                )
+            ).build()
+        registrar.register(context.plugin.pluginMeta, node, "Edit or rename an existing warp", emptyList())
     }
 
     private fun registerRemoveWarp(registrar: Commands) {

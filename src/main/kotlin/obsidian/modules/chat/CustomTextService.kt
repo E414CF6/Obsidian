@@ -46,6 +46,50 @@ class CustomTextService(private val context: ObsidianContext) {
 
     fun getSectionNames(): List<String> = sections.values.map { it.name }
 
+    fun getLines(name: String): List<String>? = sections[name.lowercase()]?.lines
+
+    fun addLine(name: String, line: String): Int {
+        val key = name.lowercase()
+        val existing = sections[key]
+        val nextLines = (existing?.lines ?: emptyList()) + line
+        val updated = existing?.copy(lines = nextLines) ?: TextSection(name, "<aqua>$name</aqua>", 8, nextLines)
+        sections[key] = updated
+        saveSection(updated)
+        return nextLines.size
+    }
+
+    fun setLine(name: String, indexZeroBased: Int, line: String): Boolean {
+        val key = name.lowercase()
+        val existing = sections[key] ?: return false
+        if (indexZeroBased !in existing.lines.indices) return false
+        val nextLines = existing.lines.toMutableList()
+        nextLines[indexZeroBased] = line
+        val updated = existing.copy(lines = nextLines)
+        sections[key] = updated
+        saveSection(updated)
+        return true
+    }
+
+    fun removeLine(name: String, indexZeroBased: Int): Boolean {
+        val key = name.lowercase()
+        val existing = sections[key] ?: return false
+        if (indexZeroBased !in existing.lines.indices) return false
+        val nextLines = existing.lines.toMutableList()
+        nextLines.removeAt(indexZeroBased)
+        val updated = existing.copy(lines = nextLines)
+        sections[key] = updated
+        saveSection(updated)
+        return true
+    }
+
+    private fun saveSection(sec: TextSection) {
+        val base = "sections.${sec.name}"
+        file.yaml.set("$base.title", sec.title)
+        file.yaml.set("$base.lines-per-page", sec.linesPerPage)
+        file.yaml.set("$base.lines", sec.lines)
+        file.save()
+    }
+
     fun sendSection(sender: CommandSender, name: String, requestedPage: Int): Boolean {
         val sec = sections[name.lowercase()] ?: return false
         val placeholders = context.getService<PlaceholderService>()

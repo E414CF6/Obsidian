@@ -46,6 +46,10 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
     val patrolService = PatrolService(context)
     val scanService = ScanService(context)
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm")
+    private val expandedCommands =
+        ModerationExpandedCommands(context, moderationService) { sender, target, tail, ipBan ->
+            executeBanWithTail(sender, target, tail, ipBan)
+        }
 
     override fun onEnable() {
         context.registerService(moderationService)
@@ -80,6 +84,7 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
         registerAuditCommands(registrar)
         registerTier3Moderation(registrar)
         registerPunishCommand(registrar)
+        expandedCommands.registerAll(registrar)
     }
 
     private fun registerBanCommands(registrar: Commands) {
@@ -861,45 +866,46 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
             .requires { it.sender.hasPermission("obsidian.command.jail") || it.sender.hasPermission("obsidian.admin") }
             .then(
                 Commands.argument("target", StringArgumentType.word()).suggests { ctx, b ->
-                CommandHelper.suggestOnlinePlayers(ctx.source.sender, b.remaining).forEach(b::suggest)
-                b.buildFuture()
-            }.then(
-                Commands.argument("duration", StringArgumentType.word()).executes { ctx ->
-                    val defaultJail = moderationService.getJailNames().firstOrNull()
-                    executeJail(
-                        ctx.source.sender,
-                        StringArgumentType.getString(ctx, "target"),
-                        StringArgumentType.getString(ctx, "duration"),
-                        defaultJail ?: "",
-                        null,
-                    )
-                    Command.SINGLE_SUCCESS
+                    CommandHelper.suggestOnlinePlayers(ctx.source.sender, b.remaining).forEach(b::suggest)
+                    b.buildFuture()
                 }.then(
-                    Commands.argument("jail", StringArgumentType.word()).suggests { _, b ->
-                        moderationService.getJailNames().filter { it.startsWith(b.remaining, true) }.forEach(b::suggest)
-                        b.buildFuture()
-                    }.executes { ctx ->
+                    Commands.argument("duration", StringArgumentType.word()).executes { ctx ->
+                        val defaultJail = moderationService.getJailNames().firstOrNull()
                         executeJail(
                             ctx.source.sender,
                             StringArgumentType.getString(ctx, "target"),
                             StringArgumentType.getString(ctx, "duration"),
-                            StringArgumentType.getString(ctx, "jail"),
+                            defaultJail ?: "",
                             null,
                         )
                         Command.SINGLE_SUCCESS
                     }.then(
-                        Commands.argument("reason", StringArgumentType.greedyString()).executes { ctx ->
+                        Commands.argument("jail", StringArgumentType.word()).suggests { _, b ->
+                            moderationService.getJailNames().filter { it.startsWith(b.remaining, true) }
+                                .forEach(b::suggest)
+                            b.buildFuture()
+                        }.executes { ctx ->
                             executeJail(
                                 ctx.source.sender,
                                 StringArgumentType.getString(ctx, "target"),
                                 StringArgumentType.getString(ctx, "duration"),
                                 StringArgumentType.getString(ctx, "jail"),
-                                StringArgumentType.getString(ctx, "reason"),
+                                null,
                             )
                             Command.SINGLE_SUCCESS
-                        })
+                        }.then(
+                            Commands.argument("reason", StringArgumentType.greedyString()).executes { ctx ->
+                                executeJail(
+                                    ctx.source.sender,
+                                    StringArgumentType.getString(ctx, "target"),
+                                    StringArgumentType.getString(ctx, "duration"),
+                                    StringArgumentType.getString(ctx, "jail"),
+                                    StringArgumentType.getString(ctx, "reason"),
+                                )
+                                Command.SINGLE_SUCCESS
+                            })
+                    )
                 )
-            )
             ).build()
         registrar.register(context.plugin.pluginMeta, jailNode, "Jail a player", emptyList())
 
@@ -1413,13 +1419,13 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
             .requires { it.sender.hasPermission("obsidian.command.scan") || it.sender.hasPermission("obsidian.admin") }
             .then(
                 Commands.argument("material", StringArgumentType.word()).suggests { _, b ->
-                    org.bukkit.Material.entries.asSequence().map { it.name.lowercase() }
+                    Material.entries.asSequence().map { it.name.lowercase() }
                         .filter { it.startsWith(b.remaining, true) }.take(40).forEach(b::suggest)
                     b.buildFuture()
                 }.executes { ctx ->
                     val sender = ctx.source.sender
                     val matName = StringArgumentType.getString(ctx, "material")
-                    val mat = org.bukkit.Material.matchMaterial(matName) ?: run {
+                    val mat = Material.matchMaterial(matName) ?: run {
                         context.locale.send(sender, "utility.invalid-item", "item" to matName)
                         return@executes 0
                     }
@@ -1428,7 +1434,7 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
                     Commands.argument("minAmount", IntegerArgumentType.integer(1)).executes { ctx ->
                         val sender = ctx.source.sender
                         val matName = StringArgumentType.getString(ctx, "material")
-                        val mat = org.bukkit.Material.matchMaterial(matName) ?: run {
+                        val mat = Material.matchMaterial(matName) ?: run {
                             context.locale.send(sender, "utility.invalid-item", "item" to matName)
                             return@executes 0
                         }
@@ -1445,7 +1451,7 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
     }
 
     private fun executeScan(
-        sender: CommandSender, material: org.bukkit.Material, minAmount: Int
+        sender: CommandSender, material: Material, minAmount: Int
     ): Int {
         context.locale.send(sender, "moderation.scan-started", "material" to material.name)
         scanService.scan(material, minAmount).thenAccept { result ->

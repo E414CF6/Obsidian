@@ -166,6 +166,12 @@ class SelectionService(private val context: ObsidianContext) : Listener {
         }
     }
 
+    fun clear(uuid: UUID) {
+        selections.remove(uuid)
+        wandUsers.remove(uuid)
+        context.actionBar.clearState(uuid, WAND_STATE_KEY)
+    }
+
     fun getRegion(player: Player): CuboidRegion? {
         val sel = selections[player.uniqueId] ?: return null
         val a = sel.pos1 ?: return null

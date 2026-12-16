@@ -5,7 +5,8 @@ import obsidian.modules.interaction.NameplateService
 import obsidian.modules.utility.CombatTagService
 import org.bukkit.Material
 import org.bukkit.entity.EntityType
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 class Tier2FeaturesTest {

@@ -16,7 +16,7 @@ claims and forensic audit/rollback protection, pair with **Claims** and **Protec
 
 ## Modules & Features
 
-All **15 modules** can be individually toggled under `modules:` in `config.yml`, and root command aliases can be toggled
+All **16 modules** can be individually toggled under `modules:` in `config.yml`, and root command aliases can be toggled
 via `commands.register-standalone-aliases`.
 
 | Module ID | Description | Primary Commands |
@@ -36,6 +36,7 @@ via `commands.register-standalone-aliases`.
 | `proxy` | BungeeCord / Velocity plugin channel messaging (`bungeecord:main`) | `/server`, `/sendall`, `/bbroadcast` |
 | `stats` | Native player/server telemetry aggregator (DB + vanilla `stats/` & `advancements/` JSON) and embedded RSA-SHA256 authenticated HTTP REST API | `/serve` (aliases: `/statsapi`, `/stats`) — subcommands: `status`, `reload`, `genkey`, `refresh` |
 | `mobfarm` | Per-entity/group chunk limits, auto-cleaner, dynamic hopper throttling, redstone activity tracker, chunk block limits, and wolf control | `/mfm` (`clean`, `list`, `limits`, `hoppers`, `redstone`, `reload`), `/mobclean`, `/mobreport` |
+| `world` | Per-world limits (gamemode/fly/elytra/god), damage control, sleep night speedup, `[elevator]` & launchpads, BossBar compass, and world utilities | `/preview`, `/tree`, `/blockcycling`, `/endgateway`, `/servertime` |
 
 Base administrative commands: `/obsidian [info|version|reload|modules]`.
 

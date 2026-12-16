@@ -75,6 +75,8 @@ class NameplateService(private val context: ObsidianContext) : Listener {
 
     fun isCollisionEnabled(uuid: UUID): Boolean = states[uuid]?.collisionEnabled ?: true
 
+    fun getState(uuid: UUID): NameplateState? = states[uuid]
+
     fun resetNameplate(player: Player) {
         states.remove(player.uniqueId)
         removeTeam(player)

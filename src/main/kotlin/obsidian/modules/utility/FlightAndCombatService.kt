@@ -1,27 +1,28 @@
 package obsidian.modules.utility
 
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask
+import kotlinx.coroutines.launch
 import net.kyori.adventure.bossbar.BossBar
 import obsidian.core.ObsidianContext
-import obsidian.core.gui.MenuItems
-import obsidian.core.gui.MenuWindow
+import obsidian.core.database.TimedEffectRecord
 import obsidian.core.text.TextFormatter
 import obsidian.core.ui.ActionBarPriority
-import obsidian.core.ui.UiPreferences
+import obsidian.core.user.PlayerOption
 import org.bukkit.Bukkit
+import org.bukkit.Color
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
 import org.bukkit.attribute.Attribute
-import org.bukkit.entity.LivingEntity
-import org.bukkit.entity.Player
-import org.bukkit.entity.Projectile
+import org.bukkit.entity.*
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
 import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityResurrectEvent
 import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerToggleSneakEvent
 import org.bukkit.inventory.EquipmentSlot
@@ -56,6 +57,7 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
     // Value: epoch millis when it expires, or UNTIL_RELOG (-1L)
     private val tempFlyExpiry = ConcurrentHashMap<UUID, Long>()
     private val tempGodExpiry = ConcurrentHashMap<UUID, Long>()
+    private val freeFallGraceUntil = ConcurrentHashMap<UUID, Long>()
     private val flightChargeActive = ConcurrentHashMap.newKeySet<UUID>()
 
     private data class ActiveHpBar(val bar: BossBar, var hideAtMillis: Long)
@@ -92,6 +94,9 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
         when {
             durationMillis == null -> {
                 tempFlyExpiry.remove(target.uniqueId)
+                context.scheduler.asyncScope.launch {
+                    runCatching { context.timedEffectRepository.delete(target.uniqueId, "TFLY") }
+                }
                 context.bossBar.hide(target, barId)
                 context.scheduler.runForEntity(target) {
                     if (target.isOnline) {
@@ -103,6 +108,9 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
 
             durationMillis == 0L -> {
                 tempFlyExpiry[target.uniqueId] = UNTIL_RELOG
+                context.scheduler.asyncScope.launch {
+                    runCatching { context.timedEffectRepository.delete(target.uniqueId, "TFLY") }
+                }
                 context.bossBar.showStatic(
                     player = target,
                     id = barId,
@@ -115,7 +123,13 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
             }
 
             else -> {
-                tempFlyExpiry[target.uniqueId] = System.currentTimeMillis() + durationMillis
+                val expiresAt = System.currentTimeMillis() + durationMillis
+                tempFlyExpiry[target.uniqueId] = expiresAt
+                context.scheduler.asyncScope.launch {
+                    runCatching {
+                        context.timedEffectRepository.upsert(TimedEffectRecord(target.uniqueId, "TFLY", expiresAt))
+                    }
+                }
                 context.bossBar.showTimed(
                     player = target,
                     id = barId,
@@ -145,11 +159,17 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
         when {
             durationMillis == null -> {
                 tempGodExpiry.remove(target.uniqueId)
+                context.scheduler.asyncScope.launch {
+                    runCatching { context.timedEffectRepository.delete(target.uniqueId, "TGOD") }
+                }
                 context.bossBar.hide(target, barId)
             }
 
             durationMillis == 0L -> {
                 tempGodExpiry[target.uniqueId] = UNTIL_RELOG
+                context.scheduler.asyncScope.launch {
+                    runCatching { context.timedEffectRepository.delete(target.uniqueId, "TGOD") }
+                }
                 context.bossBar.showStatic(
                     player = target,
                     id = barId,
@@ -159,7 +179,13 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
             }
 
             else -> {
-                tempGodExpiry[target.uniqueId] = System.currentTimeMillis() + durationMillis
+                val expiresAt = System.currentTimeMillis() + durationMillis
+                tempGodExpiry[target.uniqueId] = expiresAt
+                context.scheduler.asyncScope.launch {
+                    runCatching {
+                        context.timedEffectRepository.upsert(TimedEffectRecord(target.uniqueId, "TGOD", expiresAt))
+                    }
+                }
                 context.bossBar.showTimed(
                     player = target,
                     id = barId,
@@ -190,17 +216,17 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
     }
 
     fun isAutoRecharge(player: Player): Boolean {
-        return (player.persistentDataContainer.get(autoRechargeKey, PersistentDataType.BYTE)
-            ?: 0.toByte()) == 1.toByte()
+        return context.playerOptions.isEnabled(player, PlayerOption.AUTO_RECHARGE)
     }
 
     fun setAutoRecharge(player: Player, enabled: Boolean) {
-        player.persistentDataContainer.set(autoRechargeKey, PersistentDataType.BYTE, if (enabled) 1 else 0)
+        context.playerOptions.setOption(player, PlayerOption.AUTO_RECHARGE, enabled)
     }
 
     fun toggleFlightChargeMode(player: Player): Boolean {
         return if (flightChargeActive.remove(player.uniqueId)) {
             context.actionBar.clearState(player.uniqueId, "flightcharge")
+            freeFallGraceUntil[player.uniqueId] = System.currentTimeMillis() + 6_000L
             context.scheduler.runForEntity(player) {
                 player.isFlying = false
                 player.allowFlight = false
@@ -219,136 +245,31 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
     fun isFlightChargeMode(uuid: UUID): Boolean = flightChargeActive.contains(uuid)
 
     fun isHpBarEnabled(player: Player): Boolean {
-        val raw = player.persistentDataContainer.get(hpBarOptKey, PersistentDataType.BYTE)
-        return raw == null || raw == 1.toByte()
+        return context.playerOptions.isEnabled(player, PlayerOption.HP_BAR)
     }
 
     fun setHpBarEnabled(player: Player, enabled: Boolean) {
-        player.persistentDataContainer.set(hpBarOptKey, PersistentDataType.BYTE, if (enabled) 1 else 0)
+        context.playerOptions.setOption(player, PlayerOption.HP_BAR, enabled)
     }
 
     fun isElytraBoostEnabled(player: Player): Boolean {
-        val raw = player.persistentDataContainer.get(elytraOptKey, PersistentDataType.BYTE)
-        return raw == null || raw == 1.toByte()
+        return context.playerOptions.isEnabled(player, PlayerOption.ELYTRA_BOOST)
     }
 
     fun setElytraBoostEnabled(player: Player, enabled: Boolean) {
-        player.persistentDataContainer.set(elytraOptKey, PersistentDataType.BYTE, if (enabled) 1 else 0)
+        context.playerOptions.setOption(player, PlayerOption.ELYTRA_BOOST, enabled)
     }
 
     fun isChatBubbleEnabled(player: Player): Boolean {
-        val raw = player.persistentDataContainer.get(chatBubbleOptKey, PersistentDataType.BYTE)
-        return raw == null || raw == 1.toByte()
+        return context.playerOptions.isEnabled(player, PlayerOption.CHAT_BUBBLE)
     }
 
     fun setChatBubbleEnabled(player: Player, enabled: Boolean) {
-        player.persistentDataContainer.set(chatBubbleOptKey, PersistentDataType.BYTE, if (enabled) 1 else 0)
+        context.playerOptions.setOption(player, PlayerOption.CHAT_BUBBLE, enabled)
     }
 
     fun openOptionsGui(player: Player) {
-        val window = MenuWindow(context.locale.component("utility.options-title"), 4)
-        val filler = MenuItems.item(Material.GRAY_STAINED_GLASS_PANE, " ")
-        window.fillBorder(filler)
-
-        window.set(
-            10,
-            MenuItems.toggle(
-                Material.REDSTONE,
-                context.locale.raw("utility.options-hp-bar"),
-                isHpBarEnabled(player),
-                context
-            )
-        ) {
-            setHpBarEnabled(player, !isHpBarEnabled(player))
-            openOptionsGui(player)
-        }
-        window.set(
-            12,
-            MenuItems.toggle(
-                Material.ELYTRA,
-                context.locale.raw("utility.options-elytra-boost"),
-                isElytraBoostEnabled(player),
-                context
-            )
-        ) {
-            setElytraBoostEnabled(player, !isElytraBoostEnabled(player))
-            openOptionsGui(player)
-        }
-        window.set(
-            14,
-            MenuItems.toggle(
-                Material.FEATHER,
-                context.locale.raw("utility.options-auto-recharge"),
-                isAutoRecharge(player),
-                context
-            )
-        ) {
-            setAutoRecharge(player, !isAutoRecharge(player))
-            openOptionsGui(player)
-        }
-        window.set(
-            16,
-            MenuItems.toggle(
-                Material.OAK_SIGN,
-                context.locale.raw("utility.options-chat-bubble"),
-                isChatBubbleEnabled(player),
-                context
-            )
-        ) {
-            setChatBubbleEnabled(player, !isChatBubbleEnabled(player))
-            openOptionsGui(player)
-        }
-        window.set(
-            19,
-            MenuItems.toggle(
-                Material.EXPERIENCE_BOTTLE,
-                context.locale.raw("utility.options-actionbar-hud"),
-                UiPreferences.isActionBarHudEnabled(context, player),
-                context,
-            )
-        ) {
-            UiPreferences.setActionBarHudEnabled(context, player, !UiPreferences.isActionBarHudEnabled(context, player))
-            openOptionsGui(player)
-        }
-        window.set(
-            21,
-            MenuItems.toggle(
-                Material.DRAGON_HEAD,
-                context.locale.raw("utility.options-bossbar-timers"),
-                UiPreferences.isBossBarTimersEnabled(context, player),
-                context,
-            )
-        ) {
-            val next = !UiPreferences.isBossBarTimersEnabled(context, player)
-            UiPreferences.setBossBarTimersEnabled(context, player, next)
-            if (!next) context.bossBar.hideAll(player)
-            openOptionsGui(player)
-        }
-        window.set(
-            23,
-            MenuItems.toggle(
-                Material.BOOK,
-                context.locale.raw("utility.options-dialog-popups"),
-                UiPreferences.isDialogPopupsEnabled(context, player),
-                context,
-            )
-        ) {
-            UiPreferences.setDialogPopupsEnabled(context, player, !UiPreferences.isDialogPopupsEnabled(context, player))
-            openOptionsGui(player)
-        }
-        window.set(
-            25,
-            MenuItems.item(
-                Material.PAPER,
-                context.locale.raw("utility.options-msg-toggle"),
-                listOf(context.locale.raw("utility.options-click-toggle")),
-            )
-        ) {
-            player.closeInventory()
-            player.performCommand("msgtoggle")
-        }
-
-        window.open(player)
+        context.playerOptions.openOptionsGui(player)
     }
 
     private fun tickEverySecond() {
@@ -358,6 +279,10 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
         for ((uuid, exp) in tempFlyExpiry.entries) {
             if (exp != UNTIL_RELOG && now >= exp) {
                 tempFlyExpiry.remove(uuid)
+                freeFallGraceUntil[uuid] = now + 6_000L
+                context.scheduler.asyncScope.launch {
+                    runCatching { context.timedEffectRepository.delete(uuid, "TFLY") }
+                }
                 val player = Bukkit.getPlayer(uuid) ?: continue
                 context.scheduler.runForEntity(player) {
                     if (player.isOnline) {
@@ -373,6 +298,9 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
         for ((uuid, exp) in tempGodExpiry.entries) {
             if (exp != UNTIL_RELOG && now >= exp) {
                 tempGodExpiry.remove(uuid)
+                context.scheduler.asyncScope.launch {
+                    runCatching { context.timedEffectRepository.delete(uuid, "TGOD") }
+                }
                 val player = Bukkit.getPlayer(uuid) ?: continue
                 context.scheduler.runForEntity(player) {
                     if (player.isOnline) {
@@ -475,6 +403,50 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
             activeHpBars[attacker.uniqueId] = ActiveHpBar(bar, System.currentTimeMillis() + 4_000L)
             attacker.showBossBar(bar)
         }
+
+        val showDamageNumber = if (target is Player) {
+            context.playerOptions.isEnabled(attacker, PlayerOption.PVP_DAMAGE_NUMBERS)
+        } else {
+            context.playerOptions.isEnabled(attacker, PlayerOption.PVE_DAMAGE_NUMBERS)
+        }
+        if (showDamageNumber && event.finalDamage > 0.0) {
+            spawnDamageNumber(attacker, target, event.finalDamage)
+        }
+    }
+
+    private fun spawnDamageNumber(viewer: Player, target: LivingEntity, damage: Double) {
+        val loc = target.location.clone().add(
+            (Math.random() - 0.5) * 0.6,
+            target.height * 0.85,
+            (Math.random() - 0.5) * 0.6,
+        )
+        val world = loc.world ?: return
+        context.scheduler.runAtLocation(loc) {
+            val display = world.spawn(loc, TextDisplay::class.java) { td ->
+                td.text(TextFormatter.format("<red>-${"%.1f".format(damage)}❤</red>"))
+                td.billboard = Display.Billboard.CENTER
+                td.backgroundColor = Color.fromARGB(0, 0, 0, 0)
+                td.isShadowed = true
+                td.isVisibleByDefault = false
+            }
+            viewer.showEntity(context.plugin, display)
+            context.scheduler.runForEntityDelayed(display, 24L) {
+                if (display.isValid) display.remove()
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    fun onFreeFallDamage(event: EntityDamageEvent) {
+        if (event.cause != EntityDamageEvent.DamageCause.FALL) return
+        val player = event.entity as? Player ?: return
+        val grace = freeFallGraceUntil[player.uniqueId] ?: return
+        if (System.currentTimeMillis() <= grace) {
+            event.isCancelled = true
+            freeFallGraceUntil.remove(player.uniqueId)
+        } else {
+            freeFallGraceUntil.remove(player.uniqueId)
+        }
     }
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
@@ -520,6 +492,42 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
             return
         }
         totemCooldowns[player.uniqueId] = now + TOTEM_COOLDOWN_MS
+        if (context.playerOptions.isEnabled(player, PlayerOption.TOTEM_BOSSBAR)) {
+            context.bossBar.showTimed(
+                player = player,
+                id = "totem_${player.uniqueId}",
+                title = context.locale.component(
+                    "utility.totem-cooldown",
+                    mapOf("seconds" to (TOTEM_COOLDOWN_MS / 1000L).toString()),
+                ),
+                durationMillis = TOTEM_COOLDOWN_MS,
+                color = BossBar.Color.YELLOW,
+            )
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    fun onJoin(event: PlayerJoinEvent) {
+        val player = event.player
+        context.scheduler.asyncScope.launch {
+            val effects = runCatching { context.timedEffectRepository.findByUuid(player.uniqueId) }.getOrNull()
+                ?: return@launch
+            val now = System.currentTimeMillis()
+            for (eff in effects) {
+                val rem = eff.expiresAt - now
+                if (rem <= 0L) {
+                    runCatching { context.timedEffectRepository.delete(player.uniqueId, eff.effectType) }
+                    continue
+                }
+                context.scheduler.runForEntity(player) {
+                    if (!player.isOnline) return@runForEntity
+                    when (eff.effectType) {
+                        "TFLY" -> setTempFly(player, rem)
+                        "TGOD" -> setTempGod(player, rem)
+                    }
+                }
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -533,6 +541,7 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
         if (tempGodExpiry[uuid] == UNTIL_RELOG) {
             tempGodExpiry.remove(uuid)
         }
+        freeFallGraceUntil.remove(uuid)
         flightChargeActive.remove(uuid)
         context.actionBar.clearState(uuid, "flightcharge")
         activeHpBars.remove(uuid)?.let { event.player.hideBossBar(it.bar) }

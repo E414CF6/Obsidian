@@ -1,7 +1,6 @@
 package obsidian.core.command
 
 import com.mojang.brigadier.LiteralMessage
-import com.mojang.brigadier.exceptions.CommandSyntaxException
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType
 import io.papermc.paper.command.brigadier.CommandSourceStack
 import net.kyori.adventure.text.ComponentLike
@@ -58,11 +57,11 @@ object CommandSourceResolver {
 
         override fun getPlayerOrThrow(): Player =
             (executor as? Player) ?: (sender as? Player)
-                ?: throw NOT_PLAYER.create()
+            ?: throw NOT_PLAYER.create()
 
         override fun getEntityOrThrow(): Entity =
             executor ?: (sender as? Entity)
-                ?: throw NOT_ENTITY.create()
+            ?: throw NOT_ENTITY.create()
 
         override fun withLocation(location: Location): CommandSourceStack =
             FallbackCommandSourceStack(sender, location, executor)

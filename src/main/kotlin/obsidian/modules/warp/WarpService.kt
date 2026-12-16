@@ -139,6 +139,21 @@ class WarpService(
         return true
     }
 
+    fun renameWarp(oldName: String, newName: String): Boolean {
+        val oldKey = oldName.lowercase()
+        val newKey = newName.lowercase()
+        val existing = warps[oldKey] ?: return false
+        if (oldKey != newKey && warps.containsKey(newKey)) return false
+        warps.remove(oldKey)
+        val updated = existing.copy(name = newName)
+        warps[newKey] = updated
+        context.scheduler.asyncScope.launch {
+            if (oldKey != newKey) context.warpRepository.delete(existing.name)
+            context.warpRepository.upsert(updated)
+        }
+        return true
+    }
+
     fun teleportToWarp(player: Player, warp: WarpRecord) {
         if (!canAccess(player, warp)) {
             context.locale.send(player, "warp.no-access", "warp" to warp.name)

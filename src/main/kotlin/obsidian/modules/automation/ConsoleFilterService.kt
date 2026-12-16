@@ -80,6 +80,7 @@ class ConsoleFilterService(private val context: ObsidianContext) {
                         val text = extractMessageText(args)
                         if (shouldFilter(text)) deny else neutral
                     }
+
                     "equals" -> false
                     "hashCode" -> System.identityHashCode(this)
                     "toString" -> "ObsidianConsoleFilter"

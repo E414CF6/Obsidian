@@ -65,6 +65,19 @@ class AfkService(private val context: ObsidianContext) : Listener {
 
     fun getReason(uuid: UUID): String? = states[uuid]?.reason
 
+    fun getAfkForMillis(uuid: UUID): Long {
+        val s = states[uuid] ?: return 0L
+        if (!s.isAfk) return 0L
+        return (System.currentTimeMillis() - s.lastActivityAt).coerceAtLeast(0L)
+    }
+
+    fun getAfkInMillis(uuid: UUID): Long {
+        val s = states[uuid] ?: return 0L
+        if (s.isAfk || idleSeconds <= 0L) return 0L
+        val targetAt = s.lastActivityAt + idleSeconds * 1000L
+        return (targetAt - System.currentTimeMillis()).coerceAtLeast(0L)
+    }
+
     fun setAfk(player: Player, afk: Boolean, reason: String? = null, silent: Boolean = false) {
         val now = System.currentTimeMillis()
         val state = states.computeIfAbsent(player.uniqueId) { AfkState(now) }

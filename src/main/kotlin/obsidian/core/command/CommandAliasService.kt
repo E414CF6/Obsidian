@@ -1,5 +1,6 @@
 package obsidian.core.command
 
+import obsidian.core.ObsidianContext
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.command.Command
@@ -13,10 +14,9 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent
 import org.bukkit.event.server.RemoteServerCommandEvent
 import org.bukkit.event.server.ServerCommandEvent
 import org.bukkit.event.server.TabCompleteEvent
-import obsidian.core.ObsidianContext
 import java.io.File
 import java.lang.reflect.Method
-import java.util.Locale
+import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -412,7 +412,7 @@ class CommandAliasService(private val context: ObsidianContext) : Listener {
         if (entry.type == CommandAliasType.CUSTOM) {
             if (!entry.requiresPerm) return true
             return sender.hasPermission("obsidian.customalias.${entry.permissionKey}") ||
-                sender.hasPermission("obsidian.admin")
+                    sender.hasPermission("obsidian.admin")
         }
 
         val subName = entry.targetSubcommand ?: return true

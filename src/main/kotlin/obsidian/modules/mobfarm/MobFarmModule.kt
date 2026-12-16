@@ -89,7 +89,7 @@ class MobFarmModule(private val context: ObsidianContext) : ObsidianModule {
             Commands.literal(name)
                 .requires {
                     it.sender.hasPermission("obsidian.mobfarm.command") ||
-                        it.sender.hasPermission("obsidian.admin")
+                            it.sender.hasPermission("obsidian.admin")
                 }
                 .executes { ctx ->
                     sendHelp(ctx.source.sender)
@@ -97,20 +97,20 @@ class MobFarmModule(private val context: ObsidianContext) : ObsidianModule {
                 }
                 .then(
                     Commands.argument("args", StringArgumentType.greedyString()).suggests { _, sb ->
-                            val input = sb.remainingLowerCase
-                            val parts = input.split(" ")
-                            if (parts.size <= 1) {
-                                subcommands
-                                    .filter { it.startsWith(parts.firstOrNull().orEmpty()) }
-                                    .forEach(sb::suggest)
-                            } else {
-                                suggestSubArgs(parts).forEach { suggestion ->
-                                    val prefix = input.substringBeforeLast(' ', "")
-                                    sb.suggest(if (prefix.isEmpty()) suggestion else "$prefix $suggestion")
-                                }
+                        val input = sb.remainingLowerCase
+                        val parts = input.split(" ")
+                        if (parts.size <= 1) {
+                            subcommands
+                                .filter { it.startsWith(parts.firstOrNull().orEmpty()) }
+                                .forEach(sb::suggest)
+                        } else {
+                            suggestSubArgs(parts).forEach { suggestion ->
+                                val prefix = input.substringBeforeLast(' ', "")
+                                sb.suggest(if (prefix.isEmpty()) suggestion else "$prefix $suggestion")
                             }
-                            sb.buildFuture()
                         }
+                        sb.buildFuture()
+                    }
                         .executes { ctx ->
                             val raw = StringArgumentType.getString(ctx, "args").trim()
                             val args = if (raw.isEmpty()) emptyList() else raw.split(Regex("\\s+"))
@@ -134,8 +134,8 @@ class MobFarmModule(private val context: ObsidianContext) : ObsidianModule {
         val mobCleanNode = Commands.literal("mobclean")
             .requires {
                 it.sender.hasPermission("obsidian.command.mobclean") ||
-                    it.sender.hasPermission("obsidian.mobfarm.command.clean") ||
-                    it.sender.hasPermission("obsidian.admin")
+                        it.sender.hasPermission("obsidian.mobfarm.command.clean") ||
+                        it.sender.hasPermission("obsidian.admin")
             }
             .executes { ctx ->
                 val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
@@ -178,13 +178,14 @@ class MobFarmModule(private val context: ObsidianContext) : ObsidianModule {
         val mobReportNode = Commands.literal("mobreport")
             .requires {
                 it.sender.hasPermission("obsidian.command.mobreport") ||
-                    it.sender.hasPermission("obsidian.mobfarm.command.list") ||
-                    it.sender.hasPermission("obsidian.admin")
+                        it.sender.hasPermission("obsidian.mobfarm.command.list") ||
+                        it.sender.hasPermission("obsidian.admin")
             }
             .executes { ctx ->
                 val sender = ctx.source.sender
                 val world = (sender as? Player)?.world ?: Bukkit.getWorlds().firstOrNull() ?: return@executes 0
-                val future = cleanerService.collectDenseChunksAsync(worldFilter = world, includeNonLiving = false, limit = 10)
+                val future =
+                    cleanerService.collectDenseChunksAsync(worldFilter = world, includeNonLiving = false, limit = 10)
                 awaitOrDispatch(sender, future) { list ->
                     if (list.isEmpty()) {
                         context.locale.send(sender, "automation.mobreport-empty")
@@ -340,7 +341,9 @@ class MobFarmModule(private val context: ObsidianContext) : ObsidianModule {
                     .sortedByDescending { it.value }
                     .take(20)
                     .joinToString("\n") { (t, c) ->
-                        "<white>${t.lowercase().replace('_', ' ').replaceFirstChar { ch -> ch.uppercase() }}</white><gray>: $c</gray>"
+                        "<white>${
+                            t.lowercase().replace('_', ' ').replaceFirstChar { ch -> ch.uppercase() }
+                        }</white><gray>: $c</gray>"
                     }
                 val baseHover = context.locale.raw("mobfarm.list-hover")
                     .replace("{world}", info.worldName)
@@ -387,7 +390,7 @@ class MobFarmModule(private val context: ObsidianContext) : ObsidianModule {
         if (!hasAnyPerm(sender, "obsidian.mobfarm.command.limits")) return
         val player = CommandHelper.requirePlayer(context, sender) ?: return
         val showFull = player.hasPermission("obsidian.mobfarm.command.limits.full") ||
-            player.hasPermission("obsidian.admin")
+                player.hasPermission("obsidian.admin")
 
         val future = cleanerService.inspectLimitsAsync(player.location)
         awaitOrDispatch(sender, future) { report ->

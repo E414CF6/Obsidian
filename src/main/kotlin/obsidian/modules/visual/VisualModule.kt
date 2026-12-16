@@ -46,6 +46,7 @@ class VisualModule(private val context: ObsidianContext) : ObsidianModule {
     val spawnerEggService = SpawnerEggService(context)
     val paintingAndParticleService = PaintingAndParticleService(context)
     val dialogService = DialogService(context)
+    private val expandedCommands = VisualExpandedCommands(context, selectionService, hologramService)
 
     override fun onEnable() {
         context.registerService(selectionService)
@@ -79,6 +80,7 @@ class VisualModule(private val context: ObsidianContext) : ObsidianModule {
         mirrorService,
         spawnerEggService,
         paintingAndParticleService,
+        expandedCommands,
     )
 
     override fun registerCommands(registrar: Commands) {
@@ -89,6 +91,7 @@ class VisualModule(private val context: ObsidianContext) : ObsidianModule {
         registerSignCommands(registrar)
         registerWorldAndBuildTools(registrar)
         registerTier3And4Visual(registrar)
+        expandedCommands.registerAll(registrar)
     }
 
     private fun registerSelectionCommands(registrar: Commands) {

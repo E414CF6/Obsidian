@@ -14,6 +14,7 @@ import obsidian.core.module.ModuleRegistry
 import obsidian.core.scheduler.ObsidianScheduler
 import obsidian.core.ui.ActionBarService
 import obsidian.core.ui.BossBarService
+import obsidian.core.user.PlayerOptionsService
 import obsidian.core.user.UserService
 import obsidian.integration.MapMarkerService
 import org.bukkit.plugin.java.JavaPlugin
@@ -43,10 +44,15 @@ class ObsidianContext(val plugin: JavaPlugin) {
     val spawnerChargeRepository = SpawnerChargeRepository(database)
     val alertRepository = AlertRepository(database)
     val ipLockRepository = IpLockRepository(database)
+    val playerMetaRepository = PlayerMetaRepository(database)
+    val playerOptionsRepository = PlayerOptionsRepository(database)
+    val timedEffectRepository = TimedEffectRepository(database)
+    val chatRoomRepository = ChatRoomRepository(database)
 
     val actionBar = ActionBarService(this)
     val bossBar = BossBarService(this)
     val users = UserService(userRepository, scheduler, config)
+    val playerOptions = PlayerOptionsService(this)
     val cooldowns = CooldownService(config)
     val warmups = WarmupService(config, locale, scheduler, actionBar)
     val modules = ModuleRegistry(plugin, config)

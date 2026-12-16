@@ -43,6 +43,7 @@ class AutomationModule(private val context: ObsidianContext) : ObsidianModule {
     val aliasAndCostService = AliasAndCostService(context)
     val consoleFilterService = ConsoleFilterService(context)
     val dbToolsService = DatabaseBackupAndMigrationService(context)
+    private val expandedCommands = AutomationExpandedCommands(context)
 
     override fun onEnable() {
         context.registerService(scheduleService)
@@ -85,6 +86,7 @@ class AutomationModule(private val context: ObsidianContext) : ObsidianModule {
         registerConditionalAndPermCommands(registrar)
         registerAliasEditor(registrar)
         registerTier4DatabaseCommands(registrar)
+        expandedCommands.registerAll(registrar)
     }
 
     private fun registerScheduleCommands(registrar: Commands) {
@@ -527,6 +529,25 @@ class AutomationModule(private val context: ObsidianContext) : ObsidianModule {
                     )
                     Command.SINGLE_SUCCESS
                 }
+            ).then(
+                Commands.literal("backupfiles").executes { ctx ->
+                    val sender = ctx.source.sender
+                    context.locale.send(sender, "automation.database-backup-start")
+                    CommandHelper.dispatchAsync(
+                        context,
+                        sender,
+                        asyncWork = { AutomationExpandedCommands.createPluginFolderBackup(context.plugin.dataFolder) },
+                        onResult = { file ->
+                            context.locale.send(
+                                sender,
+                                "automation.database-backup-done",
+                                "file" to file.name,
+                                "bytes" to file.length(),
+                            )
+                        },
+                    )
+                    Command.SINGLE_SUCCESS
+                }
             ).build()
         registrar.register(
             context.plugin.pluginMeta,
@@ -575,6 +596,25 @@ class AutomationModule(private val context: ObsidianContext) : ObsidianModule {
                     )
                     Command.SINGLE_SUCCESS
                 }
+            ).then(
+                Commands.literal("backupfiles").executes { ctx ->
+                    val sender = ctx.source.sender
+                    context.locale.send(sender, "automation.database-backup-start")
+                    CommandHelper.dispatchAsync(
+                        context,
+                        sender,
+                        asyncWork = { AutomationExpandedCommands.createPluginFolderBackup(context.plugin.dataFolder) },
+                        onResult = { file ->
+                            context.locale.send(
+                                sender,
+                                "automation.database-backup-done",
+                                "file" to file.name,
+                                "bytes" to file.length(),
+                            )
+                        },
+                    )
+                    Command.SINGLE_SUCCESS
+                }
             ).build()
         registrar.register(
             context.plugin.pluginMeta,
@@ -610,6 +650,25 @@ class AutomationModule(private val context: ObsidianContext) : ObsidianModule {
                                 "users" to report.usersImported,
                                 "homes" to report.homesImported,
                                 "warps" to report.warpsImported,
+                            )
+                        },
+                    )
+                    Command.SINGLE_SUCCESS
+                }
+            ).then(
+                Commands.literal("backupfiles").executes { ctx ->
+                    val sender = ctx.source.sender
+                    context.locale.send(sender, "automation.database-backup-start")
+                    CommandHelper.dispatchAsync(
+                        context,
+                        sender,
+                        asyncWork = { AutomationExpandedCommands.createPluginFolderBackup(context.plugin.dataFolder) },
+                        onResult = { file ->
+                            context.locale.send(
+                                sender,
+                                "automation.database-backup-done",
+                                "file" to file.name,
+                                "bytes" to file.length(),
                             )
                         },
                     )

@@ -218,6 +218,52 @@ class RankService(private val context: ObsidianContext) : Listener {
         return RankUpResult.Promoted(current, nextRank)
     }
 
+    fun editPlayTime(uuid: UUID, username: String, action: String, amountMillis: Long): PlayTimeRecord {
+        val now = System.currentTimeMillis()
+        val current = getOrLoadSnapshot(uuid, username)
+        val nextTotal = when (action.lowercase()) {
+            "add" -> current.totalMillis + amountMillis.coerceAtLeast(0L)
+            "take" -> (current.totalMillis - amountMillis.coerceAtLeast(0L)).coerceAtLeast(0L)
+            else -> amountMillis.coerceAtLeast(0L)
+        }
+        val updated = current.copy(totalMillis = nextTotal, updatedAt = now)
+        sessions[uuid]?.let { state ->
+            state.record = updated
+            state.lastTickAt = now
+        }
+        context.scheduler.asyncScope.launch {
+            context.playTimeRepository.upsertAll(listOf(updated))
+        }
+        return updated
+    }
+
+    fun setRankDirect(
+        uuid: UUID,
+        username: String,
+        rankId: String,
+        targetPlayer: Player? = null,
+        runCommands: Boolean = true
+    ): RankDefinition? {
+        val rank = getRank(rankId) ?: return null
+        val now = System.currentTimeMillis()
+        val current = getOrLoadSnapshot(uuid, username)
+        val updated = current.copy(currentRank = rank.id, updatedAt = now)
+        sessions[uuid]?.let { it.record = updated }
+        context.scheduler.asyncScope.launch {
+            context.playTimeRepository.upsertAll(listOf(updated))
+        }
+        if (runCommands && targetPlayer != null && targetPlayer.isOnline) {
+            for (cmd in rank.commands) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.replace("{player}", targetPlayer.name))
+            }
+        }
+        return rank
+    }
+
+    fun findPreviousRank(currentRankId: String): RankDefinition? {
+        return ranks.values.firstOrNull { it.nextRank.equals(currentRankId, ignoreCase = true) }
+    }
+
     fun claimAvailableRewards(player: Player): List<PlayTimeReward> {
         val state = sessions[player.uniqueId] ?: return emptyList()
         accumulateSession(state)

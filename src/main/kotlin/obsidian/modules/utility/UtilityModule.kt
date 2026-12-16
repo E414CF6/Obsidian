@@ -55,6 +55,10 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
     val customRecipeService = CustomRecipeService(context)
     val scavengerService = ScavengerService(context)
     val serverOpsService = ServerOpsService(context)
+    val skinService = SkinService(context)
+    val playerMetaService = PlayerMetaService(context)
+    private val extraListeners = UtilityExtraListeners(context)
+    private val expandedCommands = UtilityExpandedCommands(context, skinService, playerMetaService)
 
     override fun listeners(): List<Listener> = listOf(
         godListener,
@@ -63,20 +67,26 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
         combatTagService,
         anvilAndEnchantService,
         serverOpsService,
+        extraListeners,
     )
 
     override fun onEnable() {
+        context.registerService(flightAndCombatService)
         context.registerService(savedItemService)
         context.registerService(customRecipeService)
         context.registerService(scavengerService)
         context.registerService(combatTagService)
         context.registerService(anvilAndEnchantService)
         context.registerService(serverOpsService)
+        context.registerService(skinService)
+        context.registerService(playerMetaService)
         flightAndCombatService.start()
         combatTagService.start()
+        extraListeners.start()
     }
 
     override fun onDisable() {
+        extraListeners.stop()
         combatTagService.stop()
         flightAndCombatService.stop()
         shulkerBoxService.closeAll()
@@ -89,6 +99,7 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
         combatTagService.reload()
         anvilAndEnchantService.reload()
         serverOpsService.reload()
+        skinService.reload()
     }
 
     override fun registerCommands(registrar: Commands) {
@@ -111,6 +122,7 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
         registerSudo(registrar)
         registerTier2Commands(registrar)
         registerTier3Commands(registrar)
+        expandedCommands.registerAll(registrar)
     }
 
     private fun registerGameMode(registrar: Commands) {
@@ -762,7 +774,7 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
                             val meta = hand.itemMeta ?: return@executes 0
                             val lineIdx = IntegerArgumentType.getInteger(ctx, "line") - 1
                             val lore = meta.lore()?.toMutableList() ?: mutableListOf()
-                            while (lore.size <= lineIdx) lore += net.kyori.adventure.text.Component.empty()
+                            while (lore.size <= lineIdx) lore += Component.empty()
                             lore[lineIdx] = TextFormatter.format(StringArgumentType.getString(ctx, "text"))
                             meta.lore(lore)
                             hand.itemMeta = meta

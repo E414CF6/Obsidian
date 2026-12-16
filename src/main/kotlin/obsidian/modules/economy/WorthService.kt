@@ -5,13 +5,15 @@ import kotlinx.coroutines.runBlocking
 import obsidian.core.ObsidianContext
 import obsidian.core.config.YamlConfigFile
 import obsidian.core.database.WorthRecord
+import org.bukkit.Bukkit
 import org.bukkit.Material
 import org.bukkit.entity.Player
-import org.bukkit.inventory.ItemStack
+import org.bukkit.inventory.*
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Manages item sell prices (`worth.yml` defaults + DB overrides) and `/worth` / `/sell`.
+ * Manages item sell prices (`worth.yml` defaults + DB overrides), enchantment worth,
+ * recipe cost propagation (`/generateworth`), and `/worth` / `/sell`.
  */
 class WorthService(
     private val context: ObsidianContext,
@@ -20,6 +22,7 @@ class WorthService(
 
     private val worthFile = YamlConfigFile(context.plugin, "worth.yml")
     private val prices = ConcurrentHashMap<Material, WorthRecord>()
+    private val enchantPrices = ConcurrentHashMap<String, Double>()
 
     init {
         reload()
@@ -28,6 +31,7 @@ class WorthService(
     fun reload() {
         worthFile.reload()
         prices.clear()
+        enchantPrices.clear()
         val useDefaults = context.config.raw.getBoolean("worth.use-defaults", true)
         if (useDefaults) {
             val sec = worthFile.yaml.getConfigurationSection("materials")
@@ -36,6 +40,12 @@ class WorthService(
                 val price = sec.getDouble(key, 0.0)
                 if (price > 0.0) {
                     prices[mat] = WorthRecord(mat.name, price)
+                }
+            }
+            worthFile.yaml.getConfigurationSection("enchantments")?.let { eSec ->
+                for (key in eSec.getKeys(false)) {
+                    val price = eSec.getDouble(key, 0.0)
+                    if (price > 0.0) enchantPrices[key.lowercase()] = price
                 }
             }
         }
@@ -51,6 +61,92 @@ class WorthService(
     }
 
     fun getSellPrice(material: Material): Double? = prices[material]?.sellPrice
+
+    fun getItemSellPrice(item: ItemStack): Double? {
+        val base = getSellPrice(item.type) ?: return null
+        var total = base
+        for ((ench, level) in item.enchantments) {
+            val key = ench.key.value().lowercase()
+            val perLevel = enchantPrices[key] ?: 0.0
+            total += perLevel * level
+        }
+        return EconomyService.roundMoney(total)
+    }
+
+    fun getEnchantWorth(enchantKey: String): Double? = enchantPrices[enchantKey.lowercase()]
+
+    fun setEnchantWorth(enchantKey: String, price: Double) {
+        val clean = enchantKey.lowercase()
+        val rounded = EconomyService.roundMoney(price)
+        if (rounded <= 0.0) {
+            enchantPrices.remove(clean)
+            worthFile.yaml.set("enchantments.$clean", null)
+        } else {
+            enchantPrices[clean] = rounded
+            worthFile.yaml.set("enchantments.$clean", rounded)
+        }
+        worthFile.save()
+    }
+
+    fun getPricedMaterials(): List<Pair<Material, Double>> =
+        prices.entries.map { it.key to it.value.sellPrice }.sortedBy { it.first.name }
+
+    fun getUnpricedMaterials(): List<Material> =
+        Material.entries.filter { it.isItem && !it.isAir && !prices.containsKey(it) }.sortedBy { it.name }
+
+    fun generateWorthFromRecipes(): Int {
+        var added = 0
+        val computed = HashMap<Material, Double>()
+        prices.forEach { (mat, rec) -> computed[mat] = rec.sellPrice }
+
+        val recipes = Bukkit.recipeIterator().asSequence().toList()
+        repeat(6) {
+            var changed = false
+            for (recipe in recipes) {
+                val result = recipe.result
+                val outMat = result.type
+                if (outMat.isAir || result.amount <= 0 || computed.containsKey(outMat)) continue
+                val ingChoices: List<RecipeChoice?> = when (recipe) {
+                    is ShapedRecipe -> recipe.shape.flatMap { row ->
+                        row.map { ch -> recipe.choiceMap[ch] }
+                    }
+
+                    is ShapelessRecipe -> recipe.choiceList
+                    is CookingRecipe<*> -> listOf(recipe.inputChoice)
+                    else -> emptyList()
+                }
+                if (ingChoices.isEmpty()) continue
+                var sum = 0.0
+                var valid = true
+                for (choice in ingChoices) {
+                    if (choice == null) continue
+                    val matPrice = when (choice) {
+                        is RecipeChoice.MaterialChoice -> choice.choices.mapNotNull { computed[it] }.minOrNull()
+                        is RecipeChoice.ExactChoice -> choice.choices.mapNotNull { computed[it.type] }.minOrNull()
+                        else -> null
+                    }
+                    if (matPrice == null) {
+                        valid = false
+                        break
+                    }
+                    sum += matPrice
+                }
+                if (valid && sum > 0.0) {
+                    val unit = EconomyService.roundMoney((sum * 0.95) / result.amount)
+                    if (unit > 0.0) {
+                        computed[outMat] = unit
+                        setSellPrice(outMat, unit)
+                        worthFile.yaml.set("materials.${outMat.name}", unit)
+                        added++
+                        changed = true
+                    }
+                }
+            }
+            if (!changed) return@repeat
+        }
+        if (added > 0) worthFile.save()
+        return added
+    }
 
     fun setSellPrice(material: Material, price: Double) {
         val rounded = EconomyService.roundMoney(price)

@@ -2,9 +2,7 @@ package obsidian.modules.mobfarm
 
 import obsidian.core.ObsidianContext
 import obsidian.core.config.YamlConfigFile
-import org.bukkit.Bukkit
 import org.bukkit.Material
-import org.bukkit.World
 import org.bukkit.configuration.ConfigurationSection
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.entity.EntityType
@@ -444,7 +442,8 @@ class MobFarmConfig(private val context: ObsidianContext) {
                         val limit = sub.getInt("limit", -1)
                         val types = sub.getStringList("list").map { it.lowercase() }.toSet()
                         val worlds = sub.getStringList("worlds").map { it.lowercase() }.toSet()
-                        val removeExisting = if (sub.contains("remove-existing")) sub.getBoolean("remove-existing") else null
+                        val removeExisting =
+                            if (sub.contains("remove-existing")) sub.getBoolean("remove-existing") else null
                         put(groupName, EntityGroupRule(groupName, use, limit, types, worlds, removeExisting))
                     }
                 }

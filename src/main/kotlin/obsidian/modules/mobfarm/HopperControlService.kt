@@ -40,7 +40,8 @@ class HopperControlService(
     private val config: MobFarmConfig,
 ) : Listener {
 
-    private val trackedByWorld = ConcurrentHashMap<String, ConcurrentHashMap<ChunkCoord, ConcurrentHashMap<BlockPosKey, HopperTrackerEntry>>>()
+    private val trackedByWorld =
+        ConcurrentHashMap<String, ConcurrentHashMap<ChunkCoord, ConcurrentHashMap<BlockPosKey, HopperTrackerEntry>>>()
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     fun onInventoryMoveItem(event: InventoryMoveItemEvent) {

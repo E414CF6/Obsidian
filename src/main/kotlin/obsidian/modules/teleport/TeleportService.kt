@@ -3,6 +3,7 @@ package obsidian.modules.teleport
 import obsidian.core.ObsidianContext
 import obsidian.core.database.StoredLocation
 import org.bukkit.Location
+import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -86,9 +87,32 @@ class TeleportService(private val context: ObsidianContext) : Listener {
             }
             val result = CompletableFuture<Boolean>()
             context.scheduler.runForEntity(player, retired = { result.complete(false) }) {
+                val carryWith = player.hasPermission("obsidian.teleport.with") || player.hasPermission("obsidian.admin")
+                val vehicle = if (carryWith) player.vehicle else null
+                val leashed = if (carryWith) {
+                    player.world.getNearbyEntities(player.location, 16.0, 16.0, 16.0)
+                        .filterIsInstance<LivingEntity>()
+                        .filter { it.isLeashed && it.leashHolder == player }
+                } else emptyList()
+
+                vehicle?.eject()
                 player.teleportAsync(safeLoc, cause).whenComplete { success, err ->
                     if (err == null && success == true) {
                         grantInvulnerability(player.uniqueId)
+                        if (vehicle != null && vehicle.isValid) {
+                            vehicle.teleportAsync(safeLoc, cause).thenAccept { vOk ->
+                                if (vOk) {
+                                    context.scheduler.runForEntityDelayed(player, 2L) {
+                                        if (player.isOnline && vehicle.isValid) vehicle.addPassenger(player)
+                                    }
+                                }
+                            }
+                        }
+                        for (pet in leashed) {
+                            if (pet.isValid) {
+                                pet.teleportAsync(safeLoc, cause)
+                            }
+                        }
                         result.complete(true)
                     } else {
                         result.complete(false)
