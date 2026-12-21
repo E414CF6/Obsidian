@@ -18,7 +18,7 @@ import java.nio.file.Path
 import java.util.*
 import java.util.zip.ZipFile
 
-class CmiFullAbsorptionTest {
+class CoreSystemsWaveTest {
 
     @Test
     fun `wave1 core repositories CRUD on SQLite`(@TempDir tempDir: Path) = runBlocking {
@@ -78,7 +78,7 @@ class CmiFullAbsorptionTest {
     }
 
     @Test
-    fun `specialized command executor supports CMI softdelay and conditions`() {
+    fun `specialized command executor supports softdelay and conditions`() {
         assertEquals(50L, SpecializedCommandExecutor.parseDelayTicks("softdelay!2.5"))
         assertEquals(40L, SpecializedCommandExecutor.parseDelayTicks("delay!2"))
         assertNotNull(PlayerOption.fromKey("compass"))
@@ -88,7 +88,7 @@ class CmiFullAbsorptionTest {
     }
 
     @Test
-    fun `event action service normalizes all 22 CMI event keys`() {
+    fun `event action service normalizes all 22 event keys`() {
         assertEquals("first-join", EventActionService.normalizeKey("firstJoinServer"))
         assertEquals("player-kill-player", EventActionService.normalizeKey("playerKillPlayer"))
         assertEquals("pre-world-change", EventActionService.normalizeKey("playerPreWorldChange"))

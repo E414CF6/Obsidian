@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.*
 
-class CmiAbsorptionTest {
+class ModerationAndCommandFeaturesTest {
 
     @Test
     fun `PunishmentFlagParser extracts flags and reason correctly`() {
