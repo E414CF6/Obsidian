@@ -184,14 +184,16 @@ internal class ModerationExpandedCommands(
                         }
                         val afk = context.getService<AfkService>()
                         val isAfk = afk?.isAfk(target.uniqueId) == true
-                        val dur = if (isAfk) TextFormatter.formatDuration(
-                            afk.getAfkForMillis(target.uniqueId) ?: 0L
-                        ) else "0s"
+                        val dur = if (isAfk) {
+                            context.locale.formatDuration(afk.getAfkForMillis(target.uniqueId) ?: 0L)
+                        } else {
+                            context.locale.formatDuration(0L)
+                        }
                         context.locale.send(
                             ctx.source.sender,
                             "moderation.afkcheck-single",
                             "player" to target.name,
-                            "state" to if (isAfk) "AFK" else "ACTIVE",
+                            "state" to context.locale.raw(if (isAfk) "moderation.state-afk" else "moderation.state-active"),
                             "time" to dur,
                         )
                         Command.SINGLE_SUCCESS
@@ -206,7 +208,7 @@ internal class ModerationExpandedCommands(
         val afkPlayers = Bukkit.getOnlinePlayers().filter { afk?.isAfk(it.uniqueId) == true }
         context.locale.sendRaw(sender, "moderation.afkcheck-all-header", "count" to afkPlayers.size)
         for (p in afkPlayers) {
-            val dur = TextFormatter.formatDuration(afk!!.getAfkForMillis(p.uniqueId))
+            val dur = context.locale.formatDuration(afk!!.getAfkForMillis(p.uniqueId))
             sender.sendMessage(TextFormatter.format("<gray>- <white>${p.name}</white>: <yellow>$dur</yellow></gray>"))
         }
         return Command.SINGLE_SUCCESS

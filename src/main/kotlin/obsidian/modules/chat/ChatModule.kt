@@ -6,6 +6,7 @@ import com.mojang.brigadier.arguments.StringArgumentType
 import io.papermc.paper.command.brigadier.Commands
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes
 import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.title.Title
 import obsidian.core.ObsidianContext
@@ -45,6 +46,8 @@ class ChatModule(private val context: ObsidianContext) : ObsidianModule {
         tabListService,
     )
 
+    private var tabListTask: ScheduledTask? = null
+
     override fun onEnable() {
         context.registerService(chatService)
         context.registerService(chatBubbleService)
@@ -54,12 +57,16 @@ class ChatModule(private val context: ObsidianContext) : ObsidianModule {
         chatRoomService.loadPersistent()
         mailService.load()
         val interval = tabListService.updateIntervalSeconds
-        context.scheduler.runGlobalTimer(interval, interval) {
+        tabListTask?.cancel()
+        tabListTask = context.scheduler.runGlobalTimer(interval, interval) {
             tabListService.updateAll()
         }
     }
 
     override fun onDisable() {
+        tabListTask?.cancel()
+        tabListTask = null
+        notificationService.shutdown()
         chatBubbleService.shutdown()
         mailService.save()
     }

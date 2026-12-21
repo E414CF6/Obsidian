@@ -3,6 +3,7 @@ package obsidian.modules.moderation
 import kotlinx.coroutines.launch
 import net.kyori.adventure.bossbar.BossBar
 import obsidian.core.ObsidianContext
+import obsidian.core.command.SpecializedCommandExecutor
 import obsidian.core.config.YamlConfigFile
 import obsidian.core.database.*
 import obsidian.core.gui.MenuWindow
@@ -349,14 +350,7 @@ class ModerationService(private val context: ObsidianContext) {
         context.punishmentRepository.insert(record)
 
         // Execute template actions if any
-        if (templateActions.isNotEmpty()) {
-            context.scheduler.runGlobal {
-                for (action in templateActions) {
-                    val cmd = action.replace("\$playerName", target.name).replace("{player}", target.name)
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.removePrefix("/"))
-                }
-            }
-        }
+        executeTemplateActions(templateActions, target)
 
         return record to null
     }
@@ -581,14 +575,7 @@ class ModerationService(private val context: ObsidianContext) {
         }
         context.punishmentRepository.insert(rec)
 
-        if (templateActions.isNotEmpty()) {
-            context.scheduler.runGlobal {
-                for (action in templateActions) {
-                    val cmd = action.replace("\$playerName", target.name).replace("{player}", target.name)
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.removePrefix("/"))
-                }
-            }
-        }
+        executeTemplateActions(templateActions, target)
 
         return rec to null
     }
@@ -683,17 +670,21 @@ class ModerationService(private val context: ObsidianContext) {
         )
         context.punishmentRepository.insert(rec)
 
-        if (templateActions.isNotEmpty()) {
-            context.scheduler.runGlobal {
-                for (action in templateActions) {
-                    val cmd = action.replace("\$playerName", target.name).replace("{player}", target.name)
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.removePrefix("/"))
-                }
-            }
-        }
+        executeTemplateActions(templateActions, target)
 
         val allWarnings = context.punishmentRepository.findActive(uuid, null, PunishmentType.WARN)
         return allWarnings.size to resolvedReason
+    }
+
+    private fun executeTemplateActions(actions: List<String>, target: TargetIdentity) {
+        if (actions.isEmpty()) return
+        val normalized = actions.map { it.replace("\$playerName", target.name) }
+        SpecializedCommandExecutor.executeAll(
+            context = context,
+            rawLines = normalized,
+            player = target.onlinePlayer,
+            extraPlaceholders = mapOf("player" to target.name),
+        )
     }
 
     fun applyWarnEffects(target: TargetIdentity, actor: CommandSender, count: Int, reason: String) {
@@ -1171,7 +1162,7 @@ class ModerationService(private val context: ObsidianContext) {
                 add(
                     context.locale.raw(
                         "moderation.whois-playtime",
-                        "playtime" to TextFormatter.formatDuration(ptRec.totalMillis),
+                        "playtime" to context.locale.formatDuration(ptRec.totalMillis),
                         "rank" to ptRec.currentRank,
                     )
                 )

@@ -1,6 +1,7 @@
 package obsidian.modules.moderation
 
 import obsidian.core.ObsidianContext
+import org.bukkit.Bukkit
 import org.bukkit.block.Container
 import org.bukkit.block.EnderChest
 import org.bukkit.entity.Player
@@ -9,6 +10,8 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.block.Action
 import org.bukkit.event.inventory.InventoryClickEvent
+import org.bukkit.event.inventory.InventoryCloseEvent
+import org.bukkit.event.inventory.InventoryDragEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.Inventory
@@ -17,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Allows staff members to open containers (chests, barrels, shulker boxes) silently
- * without opening animations or sounds, with optional view-only inspection.
+ * without opening animations or sounds, using detached snapshots for read-only inspection.
  */
 class SilentChestService(private val context: ObsidianContext) : Listener {
 
@@ -51,12 +54,14 @@ class SilentChestService(private val context: ObsidianContext) : Listener {
 
         if (state is Container) {
             event.isCancelled = true
-            val inv = state.inventory
+            val sourceInv = state.inventory
             val canEdit = player.hasPermission("obsidian.silentchest.edit") || player.hasPermission("obsidian.admin")
-            if (!canEdit) {
-                openInspecting[player.uniqueId] = inv
+            val toOpen = if (canEdit) {
+                sourceInv
+            } else {
+                createSnapshotInventory(sourceInv).also { openInspecting[player.uniqueId] = it }
             }
-            player.openInventory(inv)
+            player.openInventory(toOpen)
             context.locale.send(player, "moderation.silentchest-opened", "type" to block.type.name.lowercase())
         } else if (state is EnderChest) {
             event.isCancelled = true
@@ -65,12 +70,44 @@ class SilentChestService(private val context: ObsidianContext) : Listener {
         }
     }
 
+    private fun createSnapshotInventory(source: Inventory): Inventory {
+        val snapshot = runCatching {
+            Bukkit.createInventory(null, source.type)
+        }.getOrElse {
+            val size = ((source.size + 8) / 9).coerceIn(1, 6) * 9
+            Bukkit.createInventory(null, size)
+        }
+        val limit = minOf(snapshot.size, source.size)
+        for (i in 0 until limit) {
+            snapshot.setItem(i, source.getItem(i)?.clone())
+        }
+        return snapshot
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun onInventoryClick(event: InventoryClickEvent) {
         val player = event.whoClicked as? Player ?: return
         val inspecting = openInspecting[player.uniqueId] ?: return
-        if (event.inventory == inspecting || event.clickedInventory == inspecting) {
+        if (event.view.topInventory == inspecting || event.inventory == inspecting || event.clickedInventory == inspecting) {
             event.isCancelled = true
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    fun onInventoryDrag(event: InventoryDragEvent) {
+        val player = event.whoClicked as? Player ?: return
+        val inspecting = openInspecting[player.uniqueId] ?: return
+        if (event.view.topInventory == inspecting) {
+            event.isCancelled = true
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onInventoryClose(event: InventoryCloseEvent) {
+        val player = event.player as? Player ?: return
+        val inspecting = openInspecting[player.uniqueId] ?: return
+        if (event.inventory == inspecting) {
+            openInspecting.remove(player.uniqueId)
         }
     }
 

@@ -1140,7 +1140,7 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
                         sender,
                         "moderation.seen-online",
                         "target" to online.name,
-                        "time" to TextFormatter.formatDuration(elapsed)
+                        "time" to context.locale.formatDuration(elapsed)
                     )
                     return@executes Command.SINGLE_SUCCESS
                 }
@@ -1158,7 +1158,7 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
                                 sender,
                                 "moderation.seen-offline",
                                 "target" to user.username,
-                                "time" to TextFormatter.formatDuration(elapsed)
+                                "time" to context.locale.formatDuration(elapsed)
                             )
                         }
                     },
@@ -2854,6 +2854,7 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
             totalPages = totalPages,
             onPrev = { openPunishPlayerSelectorGui(staff, currentPage - 1) },
             onNext = { openPunishPlayerSelectorGui(staff, currentPage + 1) },
+            showClose = true,
         )
         window.open(staff)
     }
@@ -3019,8 +3020,8 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
                     Material.PAPER,
                     "<yellow>#$num</yellow> <white>${w.reason}</white>",
                     listOf(
-                        "<gray>Actor: <white>${w.actorName}</white></gray>",
-                        "<gray>Date: <white>${formatDate(w.createdAt)}</white></gray>",
+                        context.locale.raw("moderation.gui-actor", "actor" to w.actorName),
+                        context.locale.raw("moderation.gui-date", "date" to formatDate(w.createdAt)),
                     ),
                 )
                 window.set(row * 9 + col, item)
@@ -3070,6 +3071,8 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
             totalPages = totalPages,
             onPrev = { openWarningsGui(staff, targetName, warnings, currentPage - 1) },
             onNext = { openWarningsGui(staff, targetName, warnings, currentPage + 1) },
+            showClose = true,
+            closeSlot = 53,
         )
         window.open(staff)
     }
@@ -3104,10 +3107,10 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
                 mat,
                 "<red>$targetName</red>",
                 listOf(
-                    "<gray>Type: <white>${rec.type}</white></gray>",
-                    "<gray>Actor: <white>${rec.actorName}</white></gray>",
-                    "<gray>Reason: <white>${rec.reason}</white></gray>",
-                    "<gray>Expires: <white>$expires</white></gray>",
+                    context.locale.raw("moderation.gui-type", "type" to rec.type),
+                    context.locale.raw("moderation.gui-actor", "actor" to rec.actorName),
+                    context.locale.raw("moderation.gui-reason", "reason" to rec.reason),
+                    context.locale.raw("moderation.gui-expires", "expires" to expires),
                     "",
                     context.locale.raw("moderation.list-gui-click"),
                 ),
@@ -3151,6 +3154,7 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
             nextSlot = 41,
             onPrev = { displayPunishmentList(staff, types, title, page - 1) },
             onNext = { displayPunishmentList(staff, types, title, page + 1) },
+            showClose = true,
         )
         window.open(staff)
     }
@@ -3180,11 +3184,17 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
                 mat,
                 "<aqua>${rec.type}</aqua> <gray>($status<gray>)",
                 buildList {
-                    add("<gray>Actor: <white>${rec.actorName}</white></gray>")
-                    add("<gray>Reason: <white>${rec.reason}</white></gray>")
-                    add("<gray>Date: <white>${formatDate(rec.createdAt)}</white></gray>")
+                    add(context.locale.raw("moderation.gui-actor", "actor" to rec.actorName))
+                    add(context.locale.raw("moderation.gui-reason", "reason" to rec.reason))
+                    add(context.locale.raw("moderation.gui-date", "date" to formatDate(rec.createdAt)))
                     if (rec.removedByName != null) {
-                        add("<dark_gray>Removed by ${rec.removedByName}: ${rec.removedReason ?: "-"}</dark_gray>")
+                        val dateStr = rec.removedAt?.let { formatDate(it) } ?: "-"
+                        val base = context.locale.raw(
+                            "moderation.gui-removed-by",
+                            "actor" to rec.removedByName,
+                            "date" to dateStr,
+                        )
+                        add(if (!rec.removedReason.isNullOrBlank()) "$base <dark_gray>- ${rec.removedReason}</dark_gray>" else base)
                     }
                 },
             )
@@ -3198,6 +3208,7 @@ class ModerationModule(private val context: ObsidianContext) : ObsidianModule {
             nextSlot = 41,
             onPrev = { displayHistory(staff, query, page - 1) },
             onNext = { displayHistory(staff, query, page + 1) },
+            showClose = true,
         )
         window.open(staff)
     }

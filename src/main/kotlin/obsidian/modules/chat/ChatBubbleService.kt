@@ -20,8 +20,7 @@ import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Displays temporary floating [TextDisplay] chat bubbles above players when they chat
- * (modeled after CMI's `ChatBubbleManager`).
+ * Displays temporary floating [TextDisplay] chat bubbles above players when they chat.
  */
 class ChatBubbleService(private val context: ObsidianContext) : Listener {
 

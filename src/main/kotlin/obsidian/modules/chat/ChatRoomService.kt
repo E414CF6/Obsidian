@@ -10,7 +10,7 @@ import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Manages CMI-style multi-user chat rooms (`/chat create|join|leave|invite|kick|list|listrooms`)
+ * Manages multi-user chat rooms (`/chat create|join|leave|invite|kick|list|listrooms`)
  * backed by `chat_rooms` for persistent rooms.
  */
 class ChatRoomService(private val context: ObsidianContext) {

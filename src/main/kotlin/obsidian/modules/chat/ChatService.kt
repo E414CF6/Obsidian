@@ -25,8 +25,8 @@ import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
-import org.bukkit.event.player.PlayerJoinEvent
-import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.event.inventory.InventoryCloseEvent
+import org.bukkit.event.player.*
 import org.bukkit.inventory.ItemStack
 import java.io.File
 import java.util.*
@@ -47,6 +47,7 @@ class ChatService(
     private val profiles = ConcurrentHashMap<UUID, ChatProfileRecord>()
     private val lastMessagedBy = ConcurrentHashMap<UUID, UUID>()
     private val lastChatAt = ConcurrentHashMap<UUID, Long>()
+    private val showcaseCache = ConcurrentHashMap<UUID, Map<String, ItemStack>>()
     private val signedMessages = ConcurrentHashMap<String, SignedMessage>()
     private val signedMessageOrder = ConcurrentLinkedDeque<String>()
     private val messageIdCounter = AtomicLong(1L)
@@ -323,7 +324,7 @@ class ChatService(
                 context.locale.send(
                     player,
                     "chat.slowmode-active",
-                    "time" to TextFormatter.formatDuration(remainingMs),
+                    "time" to context.locale.formatDuration(remainingMs),
                 )
                 return
             }
@@ -348,7 +349,13 @@ class ChatService(
 
         val plainRaw = PlainTextComponentSerializer.plainText().serialize(event.message())
         val bypassFilter = player.hasPermission("obsidian.chat.bypassfilter") || player.hasPermission("obsidian.admin")
-        val filteredText = when (val outcome = filterService.checkAndProcess(player.uniqueId, plainRaw, bypassFilter)) {
+        val filteredText = when (val outcome = filterService.checkAndProcess(
+            player.uniqueId,
+            plainRaw,
+            bypassFilter,
+            senderName = player.name,
+            hasPermission = { perm -> player.hasPermission(perm) || player.hasPermission("obsidian.admin") },
+        )) {
             is ChatFilterService.FilterOutcome.Blocked -> {
                 event.isCancelled = true
                 context.locale.send(player, outcome.localeKey)
@@ -503,17 +510,30 @@ class ChatService(
         return component.replaceText(cfg)
     }
 
-    private fun resolveShowcaseItem(player: Player, slot: String?): ItemStack {
+    fun updateShowcaseCache(player: Player) {
         val inv = player.inventory
-        return when (slot) {
-            null, "", "hand", "mainhand" -> inv.itemInMainHand
-            "offhand" -> inv.itemInOffHand
-            "helmet", "head" -> inv.helmet
-            "chestplate", "chest" -> inv.chestplate
-            "leggings", "legs" -> inv.leggings
-            "boots", "feet" -> inv.boots
-            else -> inv.itemInMainHand
-        }.clone()
+        val snap = HashMap<String, ItemStack>(6)
+        inv.itemInMainHand.takeIf { !it.type.isAir }?.let { snap["hand"] = it.clone() }
+        inv.itemInOffHand.takeIf { !it.type.isAir }?.let { snap["offhand"] = it.clone() }
+        inv.helmet?.takeIf { !it.type.isAir }?.let { snap["helmet"] = it.clone() }
+        inv.chestplate?.takeIf { !it.type.isAir }?.let { snap["chestplate"] = it.clone() }
+        inv.leggings?.takeIf { !it.type.isAir }?.let { snap["leggings"] = it.clone() }
+        inv.boots?.takeIf { !it.type.isAir }?.let { snap["boots"] = it.clone() }
+        showcaseCache[player.uniqueId] = snap
+    }
+
+    private fun resolveShowcaseItem(player: Player, slot: String?): ItemStack? {
+        val snap = showcaseCache[player.uniqueId] ?: return null
+        val key = when (slot?.lowercase()) {
+            null, "", "hand", "mainhand" -> "hand"
+            "offhand" -> "offhand"
+            "helmet", "head" -> "helmet"
+            "chestplate", "chest" -> "chestplate"
+            "leggings", "legs" -> "leggings"
+            "boots", "feet" -> "boots"
+            else -> "hand"
+        }
+        return snap[key]?.clone()
     }
 
     private fun buildItemShowcaseComponent(item: ItemStack): Component {
@@ -531,9 +551,44 @@ class ChatService(
             .hoverEvent(item.asHoverEvent())
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onItemHeld(event: PlayerItemHeldEvent) {
+        val player = event.player
+        context.scheduler.runForEntityDelayed(player, 1L) {
+            if (player.isOnline) updateShowcaseCache(player)
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onSwapHands(event: PlayerSwapHandItemsEvent) {
+        val player = event.player
+        context.scheduler.runForEntityDelayed(player, 1L) {
+            if (player.isOnline) updateShowcaseCache(player)
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onInventoryClose(event: InventoryCloseEvent) {
+        val player = event.player as? Player ?: return
+        context.scheduler.runForEntityDelayed(player, 1L) {
+            if (player.isOnline) updateShowcaseCache(player)
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onDropItem(event: PlayerDropItemEvent) {
+        val player = event.player
+        context.scheduler.runForEntityDelayed(player, 1L) {
+            if (player.isOnline) updateShowcaseCache(player)
+        }
+    }
+
     @EventHandler(priority = EventPriority.LOW)
     fun onJoin(event: PlayerJoinEvent) {
         val player = event.player
+        context.scheduler.runForEntity(player) {
+            if (player.isOnline) updateShowcaseCache(player)
+        }
         context.scheduler.asyncScope.launch {
             val loaded =
                 context.chatProfileRepository.findByUuid(player.uniqueId) ?: ChatProfileRecord(uuid = player.uniqueId)
@@ -549,6 +604,7 @@ class ChatService(
         profiles.remove(event.player.uniqueId)
         lastMessagedBy.remove(event.player.uniqueId)
         lastChatAt.remove(event.player.uniqueId)
+        showcaseCache.remove(event.player.uniqueId)
     }
 
     private fun persistAsync(record: ChatProfileRecord) {

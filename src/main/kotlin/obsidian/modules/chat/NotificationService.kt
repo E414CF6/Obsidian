@@ -16,7 +16,13 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class NotificationService(private val context: ObsidianContext) {
 
-    private val activeBars = ConcurrentHashMap<UUID, BossBar>()
+    private data class ActiveBar(
+        val bar: BossBar,
+        val viewers: List<Player>,
+        @Volatile var task: ScheduledTask? = null,
+    )
+
+    private val activeBars = ConcurrentHashMap<UUID, ActiveBar>()
     private val activeCounters = ConcurrentHashMap<String, ScheduledTask>()
     private val toastCounter = AtomicInteger(1)
 
@@ -26,29 +32,58 @@ class NotificationService(private val context: ObsidianContext) {
         durationSeconds: Int,
         color: BossBar.Color = BossBar.Color.YELLOW,
     ) {
+        val viewerList = players.toList()
+        if (viewerList.isEmpty()) return
         val title = TextFormatter.format(message)
         val bar = BossBar.bossBar(title, 1.0f, color, BossBar.Overlay.PROGRESS)
-        for (player in players) {
-            player.showBossBar(bar)
+        for (player in viewerList) {
+            context.scheduler.runForEntity(player) {
+                if (player.isOnline) player.showBossBar(bar)
+            }
         }
 
-        val totalTicks = (durationSeconds * 20L).coerceAtLeast(20L)
         val step = 1.0f / (durationSeconds.toFloat().coerceAtLeast(1f))
         var currentProgress = 1.0f
 
         val taskUuid = UUID.randomUUID()
-        activeBars[taskUuid] = bar
+        val entry = ActiveBar(bar, viewerList)
+        activeBars[taskUuid] = entry
 
-        context.scheduler.runAsyncTimer(1L, 1L) {
+        val task = context.scheduler.runAsyncTimer(1L, 1L) {
             currentProgress -= step
             if (currentProgress <= 0.0f) {
-                activeBars.remove(taskUuid)
-                for (player in players) {
-                    if (player.isOnline) player.hideBossBar(bar)
+                activeBars.remove(taskUuid)?.task?.cancel()
+                for (player in viewerList) {
+                    context.scheduler.runForEntity(player) {
+                        if (player.isOnline) player.hideBossBar(bar)
+                    }
                 }
             } else {
                 bar.progress(currentProgress.coerceIn(0.0f, 1.0f))
             }
+        }
+        entry.task = task
+        // In case expiry already removed the entry before assignment completed
+        if (!activeBars.containsKey(taskUuid)) {
+            task.cancel()
+        }
+    }
+
+    fun shutdown() {
+        val bars = activeBars.values.toList()
+        activeBars.clear()
+        for (entry in bars) {
+            entry.task?.cancel()
+            for (player in entry.viewers) {
+                runCatching {
+                    if (player.isOnline) player.hideBossBar(entry.bar)
+                }
+            }
+        }
+        val counters = activeCounters.values.toList()
+        activeCounters.clear()
+        for (task in counters) {
+            task.cancel()
         }
     }
 
@@ -132,21 +167,24 @@ class NotificationService(private val context: ObsidianContext) {
         title: String,
         frameType: String = "task",
     ) {
+        val recipients = players.toList()
+        if (recipients.isEmpty()) return
         val toastId = toastCounter.getAndIncrement()
         val key = NamespacedKey(context.plugin, "toast_$toastId")
-        val iconKey = icon.key.asString()
+        val iconKey = escapeJson(icon.key.asString())
         val frame = when (frameType.lowercase()) {
             "goal" -> "goal"
             "challenge" -> "challenge"
             else -> "task"
         }
+        val escapedTitle = escapeJson(title)
 
         val json = """
         {
           "criteria": { "auto": { "trigger": "minecraft:impossible" } },
           "display": {
             "icon": { "id": "$iconKey" },
-            "title": { "text": "$title" },
+            "title": { "text": "$escapedTitle" },
             "description": { "text": "" },
             "background": "minecraft:textures/gui/advancements/backgrounds/adventure.png",
             "frame": "$frame",
@@ -159,22 +197,52 @@ class NotificationService(private val context: ObsidianContext) {
 
         try {
             val adv = Bukkit.getUnsafe().loadAdvancement(key, json) ?: return
-            for (player in players) {
-                val progress = player.getAdvancementProgress(adv)
-                progress.awardCriteria("auto")
-                context.scheduler.runForEntityDelayed(player, 40L) {
-                    runCatching {
-                        progress.revokeCriteria("auto")
-                        Bukkit.getUnsafe().removeAdvancement(key)
+            for (player in recipients) {
+                context.scheduler.runForEntity(player) {
+                    if (!player.isOnline) return@runForEntity
+                    val progress = player.getAdvancementProgress(adv)
+                    progress.awardCriteria("auto")
+                    context.scheduler.runForEntityDelayed(player, 40L) {
+                        if (player.isOnline) {
+                            runCatching { progress.revokeCriteria("auto") }
+                        }
                     }
                 }
+            }
+            context.scheduler.runGlobalDelayed(45L) {
+                runCatching { Bukkit.getUnsafe().removeAdvancement(key) }
             }
         } catch (_: Throwable) {
             // Fallback to title/actionbar if unsafe advancement loading is restricted
             val comp = TextFormatter.format("<yellow>[!]</yellow> <white>$title</white>")
-            for (player in players) {
+            for (player in recipients) {
                 context.actionBar.pushTransient(player, comp)
             }
+        }
+    }
+
+    companion object {
+        fun escapeJson(raw: String): String {
+            val sb = StringBuilder(raw.length + 16)
+            for (ch in raw) {
+                when (ch) {
+                    '\\' -> sb.append("\\\\")
+                    '"' -> sb.append("\\\"")
+                    '\b' -> sb.append("\\b")
+                    '\u000C' -> sb.append("\\f")
+                    '\n' -> sb.append("\\n")
+                    '\r' -> sb.append("\\r")
+                    '\t' -> sb.append("\\t")
+                    else -> {
+                        if (ch.code < 0x20) {
+                            sb.append("\\u").append(ch.code.toString(16).padStart(4, '0'))
+                        } else {
+                            sb.append(ch)
+                        }
+                    }
+                }
+            }
+            return sb.toString()
         }
     }
 }

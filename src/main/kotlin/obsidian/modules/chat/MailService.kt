@@ -253,6 +253,7 @@ class MailService(private val context: ObsidianContext) : Listener {
             nextSlot = 53,
             onPrev = { openMailGui(player, currentPage - 1) },
             onNext = { openMailGui(player, currentPage + 1) },
+            showClose = true,
         )
         window.open(player)
     }
