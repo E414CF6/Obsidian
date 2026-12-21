@@ -14,12 +14,12 @@ interface OverviewSectionProps {
 }
 
 export function OverviewSection({
-    overview,
-    meta,
-    isDark,
-    hasMcmmo,
-    hasClaims,
-}: OverviewSectionProps) {
+                                    overview,
+                                    meta,
+                                    isDark,
+                                    hasMcmmo,
+                                    hasClaims,
+                                }: OverviewSectionProps) {
     const rankEntries = React.useMemo(() => {
         const seen = new Set<string>();
         const items: { key: string; label: string; count: number; color: string }[] = [];
@@ -135,7 +135,8 @@ export function OverviewSection({
                         <div
                             className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-[11px] sm:text-xs font-medium">
                             <span>보호된 영지</span>
-                            <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400 shrink-0"/>
+                            <Shield
+                                className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400 shrink-0"/>
                         </div>
                         <div className="mt-1.5 sm:mt-2 flex items-baseline gap-2">
                             <span className="text-lg sm:text-2xl font-bold text-emerald-600 dark:text-emerald-300">

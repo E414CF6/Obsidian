@@ -1,10 +1,4 @@
-import {
-    CapabilitiesMeta,
-    CurrencyMeta,
-    PlayerSpecialty,
-    RankTierMeta,
-    ServerMeta,
-} from "@/types/stats";
+import {CapabilitiesMeta, CurrencyMeta, PlayerSpecialty, RankTierMeta, ServerMeta,} from "@/types/stats";
 import {SPECIALTY_KO} from "@/locales/minecraft-ko";
 
 export const DEFAULT_CURRENCY_META: CurrencyMeta = {

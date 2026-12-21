@@ -41,13 +41,13 @@ interface PlayerDetailModalProps {
 }
 
 export function PlayerDetailModal({
-    player,
-    meta,
-    isDark,
-    hasMcmmo,
-    hasClaims,
-    onClose,
-}: PlayerDetailModalProps) {
+                                      player,
+                                      meta,
+                                      isDark,
+                                      hasMcmmo,
+                                      hasClaims,
+                                      onClose,
+                                  }: PlayerDetailModalProps) {
     const [skillCategory, setSkillCategory] = useState<"all" | SkillCategory>("all");
     const [copiedClaimId, setCopiedClaimId] = useState<number | null>(null);
 
@@ -114,7 +114,8 @@ export function PlayerDetailModal({
                 {/* 1. Player Hero Card & Core Stats */}
                 <div
                     className="rounded-2xl bg-gradient-to-br from-white via-slate-50/90 to-slate-100/80 dark:from-slate-900/95 dark:via-slate-900/80 dark:to-slate-950 border border-slate-200/90 dark:border-slate-800/90 p-4 sm:p-6 relative overflow-hidden shadow-xs dark:shadow-none">
-                    <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">
+                    <div
+                        className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">
                         <div className="flex items-center gap-3.5 sm:gap-5 min-w-0 w-full md:w-auto">
                             <div
                                 className="w-16 h-28 sm:w-24 sm:h-36 rounded-2xl bg-slate-100 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 flex items-center justify-center p-1.5 sm:p-2 shrink-0">
@@ -218,7 +219,8 @@ export function PlayerDetailModal({
                                     <Coins className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0"/>
                                     <span className="truncate">보유 화폐 (Balance)</span>
                                 </div>
-                                <div className="text-base sm:text-lg font-bold text-amber-600 dark:text-amber-300 mt-1 truncate">
+                                <div
+                                    className="text-base sm:text-lg font-bold text-amber-600 dark:text-amber-300 mt-1 truncate">
                                     {formatMoney(player.balance, meta.currency)}
                                 </div>
                             </div>
@@ -229,7 +231,8 @@ export function PlayerDetailModal({
                                     <Clock className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0"/>
                                     <span className="truncate">총 플레이타임</span>
                                 </div>
-                                <div className="text-base sm:text-lg font-bold text-cyan-700 dark:text-cyan-300 mt-1 truncate">
+                                <div
+                                    className="text-base sm:text-lg font-bold text-cyan-700 dark:text-cyan-300 mt-1 truncate">
                                     {formatPlaytime(player.totalPlayTimeMs)}
                                 </div>
                             </div>
@@ -237,11 +240,13 @@ export function PlayerDetailModal({
                             {showPlayerMcmmo && (
                                 <div
                                     className="rounded-xl bg-white/90 dark:bg-slate-950/70 border border-slate-200/90 dark:border-slate-800/80 p-3 sm:p-3.5 min-w-0 sm:min-w-[140px]">
-                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                                    <div
+                                        className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                         <Flame className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 shrink-0"/>
                                         <span className="truncate">스킬 파워 레벨</span>
                                     </div>
-                                    <div className="text-base sm:text-lg font-bold text-purple-600 dark:text-purple-300 mt-1 truncate">
+                                    <div
+                                        className="text-base sm:text-lg font-bold text-purple-600 dark:text-purple-300 mt-1 truncate">
                                         Lv. {player.powerLevel.toLocaleString()}
                                     </div>
                                 </div>
@@ -250,13 +255,17 @@ export function PlayerDetailModal({
                             {showPlayerClaims && (
                                 <div
                                     className="rounded-xl bg-white/90 dark:bg-slate-950/70 border border-slate-200/90 dark:border-slate-800/80 p-3 sm:p-3.5 min-w-0 sm:min-w-[140px]">
-                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                                        <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"/>
+                                    <div
+                                        className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                                        <Shield
+                                            className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"/>
                                         <span className="truncate">보유 클레임 블록</span>
                                     </div>
-                                    <div className="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-300 mt-1 truncate">
+                                    <div
+                                        className="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-300 mt-1 truncate">
                                         {player.claims.totalAvailableBlocks.toLocaleString()}{" "}
-                                        <span className="text-xs font-normal text-slate-500 dark:text-slate-400">블록</span>
+                                        <span
+                                            className="text-xs font-normal text-slate-500 dark:text-slate-400">블록</span>
                                     </div>
                                 </div>
                             )}
@@ -267,7 +276,8 @@ export function PlayerDetailModal({
                     {nextRankMeta && (
                         <div className="mt-5 pt-4 border-t border-slate-200/90 dark:border-slate-800/80">
                             <div className="flex items-center justify-between text-xs mb-2 flex-wrap gap-1">
-                                <span className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                                <span
+                                    className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                                     <Award className="w-4 h-4 text-amber-500 dark:text-amber-400"/>
                                     다음 승급 목표:{" "}
                                     <span style={{color: activeNextRankColor}}>{nextRankMeta.label} 랭크</span>
@@ -286,11 +296,14 @@ export function PlayerDetailModal({
                                     return (
                                         <div
                                             className="bg-white/80 dark:bg-slate-950/60 rounded-lg p-2.5 border border-slate-200/80 dark:border-slate-800/70">
-                                            <div className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                                            <div
+                                                className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
                                                 <span>Balance ({formatMoney(player.balance, meta.currency)} / {formatMoney(nextRankMeta.cost, meta.currency)})</span>
-                                                <span className="text-amber-600 dark:text-amber-300 font-semibold">{pct}%</span>
+                                                <span
+                                                    className="text-amber-600 dark:text-amber-300 font-semibold">{pct}%</span>
                                             </div>
-                                            <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                                            <div
+                                                className="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                                                 <div
                                                     className="h-full bg-amber-500 dark:bg-amber-400 rounded-full transition-all"
                                                     style={{width: `${pct}%`}}
@@ -309,11 +322,14 @@ export function PlayerDetailModal({
                                     return (
                                         <div
                                             className="bg-white/80 dark:bg-slate-950/60 rounded-lg p-2.5 border border-slate-200/80 dark:border-slate-800/70">
-                                            <div className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
+                                            <div
+                                                className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
                                                 <span>Playtime ({formatPlaytime(player.totalPlayTimeMs)} / {formatPlaytime(reqMs)})</span>
-                                                <span className="text-cyan-600 dark:text-cyan-300 font-semibold">{pct}%</span>
+                                                <span
+                                                    className="text-cyan-600 dark:text-cyan-300 font-semibold">{pct}%</span>
                                             </div>
-                                            <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                                            <div
+                                                className="w-full h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                                                 <div
                                                     className="h-full bg-cyan-500 dark:bg-cyan-400 rounded-full transition-all"
                                                     style={{width: `${pct}%`}}
@@ -359,7 +375,8 @@ export function PlayerDetailModal({
 
                         {/* Survival & Combat Highlight Row */}
                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-                            <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
+                            <div
+                                className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
                                 <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                     <Skull className="w-3.5 h-3.5 text-rose-500"/>
                                     사망 횟수
@@ -372,7 +389,8 @@ export function PlayerDetailModal({
                                 </div>
                             </div>
 
-                            <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
+                            <div
+                                className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
                                 <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                     <Clock className="w-3.5 h-3.5 text-emerald-500"/>
                                     무사 생존 시간
@@ -383,7 +401,8 @@ export function PlayerDetailModal({
                                 <div className="text-[10px] text-slate-500">마지막 사망 이후</div>
                             </div>
 
-                            <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
+                            <div
+                                className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
                                 <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                     <Sword className="w-3.5 h-3.5 text-amber-500"/>
                                     몬스터 / 유저 처치
@@ -397,7 +416,8 @@ export function PlayerDetailModal({
                                 <div className="text-[10px] text-slate-500">몹 처치 / PvP 처치</div>
                             </div>
 
-                            <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
+                            <div
+                                className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
                                 <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                     <HeartCrack className="w-3.5 h-3.5 text-purple-500"/>
                                     가한 / 받은 피해
@@ -411,7 +431,8 @@ export function PlayerDetailModal({
                                 <div className="text-[10px] text-slate-500">HP 데미지 환산</div>
                             </div>
 
-                            <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
+                            <div
+                                className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
                                 <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                     <Footprints className="w-3.5 h-3.5 text-cyan-500"/>
                                     총 이동 거리
@@ -424,7 +445,8 @@ export function PlayerDetailModal({
                                 </div>
                             </div>
 
-                            <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
+                            <div
+                                className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
                                 <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
                                     <Wrench className="w-3.5 h-3.5 text-blue-500"/>
                                     아이템 제작 횟수
@@ -446,7 +468,8 @@ export function PlayerDetailModal({
                                     <span className="font-semibold text-slate-700 dark:text-slate-300">
                                         이동 수단별 거리 비중
                                     </span>
-                                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                                    <div
+                                        className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
                                         <span>
                                             🚶 도보:{" "}
                                             <strong className="text-emerald-600 dark:text-emerald-300">
@@ -489,7 +512,8 @@ export function PlayerDetailModal({
                                     const flPct = (player.vanillaStats.flyCm / tot) * 100;
                                     const vPct = (player.vanillaStats.vehicleCm / tot) * 100;
                                     return (
-                                        <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
+                                        <div
+                                            className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
                                             <div className="h-full bg-emerald-500" style={{width: `${wPct}%`}}
                                                  title={`도보: ${formatDistanceCm(player.vanillaStats.walkCm)}`}/>
                                             <div className="h-full bg-cyan-500" style={{width: `${spPct}%`}}
@@ -510,7 +534,8 @@ export function PlayerDetailModal({
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div
                                 className="rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2.5">
-                                <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                                <div
+                                    className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
                                     <span>⛏ 최다 채굴 블록 TOP 5</span>
                                     <span className="text-[11px] font-normal text-slate-500">
                                         총 {player.vanillaStats.totalMined.toLocaleString()}개
@@ -523,13 +548,15 @@ export function PlayerDetailModal({
                                                 key={item.id}
                                                 className="flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800/70"
                                             >
-                                                <span className="text-slate-700 dark:text-slate-200 font-medium truncate">
+                                                <span
+                                                    className="text-slate-700 dark:text-slate-200 font-medium truncate">
                                                     <strong className="text-sky-600 dark:text-sky-400 mr-1.5">
                                                         #{idx + 1}
                                                     </strong>
                                                     {formatMcIdentifier(item.id)}
                                                 </span>
-                                                <span className="font-mono font-semibold text-sky-700 dark:text-sky-300 shrink-0">
+                                                <span
+                                                    className="font-mono font-semibold text-sky-700 dark:text-sky-300 shrink-0">
                                                     {item.count.toLocaleString()}개
                                                 </span>
                                             </div>
@@ -544,7 +571,8 @@ export function PlayerDetailModal({
 
                             <div
                                 className="rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2.5">
-                                <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                                <div
+                                    className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
                                     <span>🔨 최다 사용 도구·블록 TOP 5</span>
                                     <span className="text-[11px] font-normal text-slate-500">
                                         총 {player.vanillaStats.totalUsed.toLocaleString()}회
@@ -557,13 +585,15 @@ export function PlayerDetailModal({
                                                 key={item.id}
                                                 className="flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800/70"
                                             >
-                                                <span className="text-slate-700 dark:text-slate-200 font-medium truncate">
+                                                <span
+                                                    className="text-slate-700 dark:text-slate-200 font-medium truncate">
                                                     <strong className="text-amber-600 dark:text-amber-400 mr-1.5">
                                                         #{idx + 1}
                                                     </strong>
                                                     {formatMcIdentifier(item.id)}
                                                 </span>
-                                                <span className="font-mono font-semibold text-amber-700 dark:text-amber-300 shrink-0">
+                                                <span
+                                                    className="font-mono font-semibold text-amber-700 dark:text-amber-300 shrink-0">
                                                     {item.count.toLocaleString()}회
                                                 </span>
                                             </div>
@@ -634,13 +664,14 @@ export function PlayerDetailModal({
                                         🔧 기타 Lv.{player.specialty.miscLevel}
                                     </span>
                                 </div>
-                                <div className="w-full sm:w-64 h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
+                                <div
+                                    className="w-full sm:w-64 h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden flex">
                                     {(() => {
                                         const tot = Math.max(
                                             1,
                                             player.specialty.gatheringLevel +
-                                                player.specialty.combatLevel +
-                                                player.specialty.miscLevel,
+                                            player.specialty.combatLevel +
+                                            player.specialty.miscLevel,
                                         );
                                         return (
                                             <>
@@ -683,7 +714,8 @@ export function PlayerDetailModal({
                                             </span>
                                         </div>
 
-                                        <div className="mt-2.5 w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800/90 overflow-hidden">
+                                        <div
+                                            className="mt-2.5 w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800/90 overflow-hidden">
                                             <div
                                                 className="h-full rounded-full transition-all duration-500"
                                                 style={{width: `${xpPct}%`, backgroundColor: skillColor}}
@@ -730,8 +762,16 @@ export function PlayerDetailModal({
                         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                             {[
                                 {key: "story", label: "⛏ 스토리 (Story)", val: player.advancements.categories.story},
-                                {key: "adventure", label: "🗺 모험 (Adventure)", val: player.advancements.categories.adventure},
-                                {key: "husbandry", label: "🌾 농사 (Husbandry)", val: player.advancements.categories.husbandry},
+                                {
+                                    key: "adventure",
+                                    label: "🗺 모험 (Adventure)",
+                                    val: player.advancements.categories.adventure
+                                },
+                                {
+                                    key: "husbandry",
+                                    label: "🌾 농사 (Husbandry)",
+                                    val: player.advancements.categories.husbandry
+                                },
                                 {key: "nether", label: "🔥 네더 (Nether)", val: player.advancements.categories.nether},
                                 {key: "end", label: "🐉 엔드 (End)", val: player.advancements.categories.end},
                             ].map((cat, idx) => (
@@ -755,7 +795,8 @@ export function PlayerDetailModal({
                             <div
                                 className="rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800/80 p-3.5 space-y-2.5">
                                 <div className="flex items-center justify-between text-xs">
-                                    <span className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                                    <span
+                                        className="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                                         <Compass className="w-3.5 h-3.5 text-emerald-500"/>
                                         모험의 시간 바이옴 탐험
                                     </span>
@@ -764,7 +805,8 @@ export function PlayerDetailModal({
                                         {player.advancements.totalBiomesTarget} 곳
                                     </span>
                                 </div>
-                                <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                <div
+                                    className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                                     <div
                                         className="h-full bg-emerald-500 rounded-full transition-all"
                                         style={{
@@ -773,7 +815,7 @@ export function PlayerDetailModal({
                                                 Math.round(
                                                     (player.advancements.visitedBiomes.length /
                                                         Math.max(1, player.advancements.totalBiomesTarget)) *
-                                                        100,
+                                                    100,
                                                 ),
                                             )}%`,
                                         }}
@@ -850,7 +892,8 @@ export function PlayerDetailModal({
                             </div>
 
                             <div className="grid grid-cols-3 gap-2.5">
-                                <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
+                                <div
+                                    className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
                                     <div className="text-[11px] text-slate-500 dark:text-slate-400">누적+보너스</div>
                                     <div className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
                                         {player.claims.totalAvailableBlocks.toLocaleString()}
@@ -860,7 +903,8 @@ export function PlayerDetailModal({
                                     </div>
                                 </div>
 
-                                <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
+                                <div
+                                    className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
                                     <div className="text-[11px] text-slate-500 dark:text-slate-400">사용 중 면적</div>
                                     <div className="text-base font-bold text-emerald-600 dark:text-emerald-300 mt-0.5">
                                         {player.claims.usedBlocks.toLocaleString()}
@@ -870,7 +914,8 @@ export function PlayerDetailModal({
                                     </div>
                                 </div>
 
-                                <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
+                                <div
+                                    className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3">
                                     <div className="text-[11px] text-slate-500 dark:text-slate-400">남은 블록</div>
                                     <div className="text-base font-bold text-cyan-600 dark:text-cyan-300 mt-0.5">
                                         {player.claims.remainingBlocks.toLocaleString()}
@@ -910,7 +955,8 @@ export function PlayerDetailModal({
                                                                 </span>
                                                                 <span
                                                                     className="text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                                                                    <MapPin className="w-3 h-3 text-slate-500 dark:text-slate-400"/>
+                                                                    <MapPin
+                                                                        className="w-3 h-3 text-slate-500 dark:text-slate-400"/>
                                                                     월드: {claim.world}
                                                                 </span>
                                                                 <button
@@ -923,7 +969,8 @@ export function PlayerDetailModal({
                                                                 >
                                                                     {copiedClaimId === claim.id ? (
                                                                         <>
-                                                                            <Check className="w-2.5 h-2.5 text-emerald-500"/>
+                                                                            <Check
+                                                                                className="w-2.5 h-2.5 text-emerald-500"/>
                                                                             복사됨
                                                                         </>
                                                                     ) : (
@@ -934,14 +981,16 @@ export function PlayerDetailModal({
                                                                     )}
                                                                 </button>
                                                             </div>
-                                                            <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                                                            <div
+                                                                className="text-xs font-mono text-slate-500 dark:text-slate-400">
                                                                 ({claim.minX}, {claim.minY}, {claim.minZ}) ~ (
                                                                 {claim.maxX}, {claim.maxY}, {claim.maxZ})
                                                             </div>
                                                         </div>
 
                                                         <div className="text-right shrink-0">
-                                                            <div className="text-sm font-bold text-emerald-600 dark:text-emerald-300">
+                                                            <div
+                                                                className="text-sm font-bold text-emerald-600 dark:text-emerald-300">
                                                                 {claim.area.toLocaleString()} 블록²
                                                             </div>
                                                             <div className="text-[11px] text-slate-500">

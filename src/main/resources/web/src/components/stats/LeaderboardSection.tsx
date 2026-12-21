@@ -3,13 +3,7 @@
 import React from "react";
 import {Flame} from "lucide-react";
 import {LeaderboardMetric, MCMMO_SKILLS, PlayerSummary, ServerMeta} from "@/types/stats";
-import {
-    formatDistanceCm,
-    formatMoney,
-    formatPlaytime,
-    formatSpecialtyTitle,
-    resolveRankMeta,
-} from "@/lib/formatters";
+import {formatDistanceCm, formatMoney, formatPlaytime, formatSpecialtyTitle, resolveRankMeta,} from "@/lib/formatters";
 
 interface LeaderboardSectionProps {
     players: PlayerSummary[];
@@ -61,16 +55,16 @@ function getPrimaryStatDisplay(
 }
 
 export function LeaderboardSection({
-    players,
-    selectedPlayer,
-    leaderboardMetric,
-    onSelectMetric,
-    onSelectPlayer,
-    meta,
-    isDark,
-    hasMcmmo,
-    hasClaims,
-}: LeaderboardSectionProps) {
+                                       players,
+                                       selectedPlayer,
+                                       leaderboardMetric,
+                                       onSelectMetric,
+                                       onSelectPlayer,
+                                       meta,
+                                       isDark,
+                                       hasMcmmo,
+                                       hasClaims,
+                                   }: LeaderboardSectionProps) {
     const isMcmmoMetric =
         leaderboardMetric === "power" || MCMMO_SKILLS.some((s) => s.key === leaderboardMetric);
 
@@ -219,7 +213,8 @@ export function LeaderboardSection({
 
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                                                <span
+                                                    className="font-bold text-sm text-slate-900 dark:text-white truncate">
                                                     {player.username}
                                                 </span>
                                                 <span
@@ -239,7 +234,8 @@ export function LeaderboardSection({
                                                     </span>
                                                 )}
                                             </div>
-                                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                            <div
+                                                className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                                                 {specialtyTitle || `${player.uuid.slice(0, 8)}...`}
                                             </div>
                                         </div>
@@ -344,7 +340,8 @@ export function LeaderboardSection({
                                                 className="w-9 h-9 rounded-lg bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700"
                                             />
                                             <div>
-                                                <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white">
+                                                <div
+                                                    className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white">
                                                     {player.username}
                                                     {player.isOnline && (
                                                         <span
