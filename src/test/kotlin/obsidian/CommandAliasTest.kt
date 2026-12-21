@@ -2,6 +2,8 @@ package obsidian
 
 import com.mojang.brigadier.Command
 import com.mojang.brigadier.arguments.StringArgumentType
+import io.papermc.paper.command.brigadier.BasicCommand
+import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
 import io.papermc.paper.plugin.configuration.PluginMeta
 import obsidian.core.command.*
@@ -157,5 +159,94 @@ class CommandAliasTest {
         // Verify localDispatcher parses both `/obsidian home` and `/obsidian info <target>`
         assertNotNull(registry.localDispatcher.root.getChild("obsidian").getChild("home"))
         assertNotNull(registry.localDispatcher.root.getChild("obs").getChild("home"))
+    }
+
+    @Test
+    fun `ObsidianCommandRegistrar captures currentModuleId across all 5 register overloads and preserves info merge`() {
+        val registry = ObsidianCommandRegistry()
+        val fakeDelegate = Proxy.newProxyInstance(
+            Commands::class.java.classLoader,
+            arrayOf(Commands::class.java),
+        ) { _, method, _ ->
+            if (method.name.startsWith("register")) emptySet<String>() else null
+        } as Commands
+
+        val fakeMeta = Proxy.newProxyInstance(
+            PluginMeta::class.java.classLoader,
+            arrayOf(PluginMeta::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "getName" -> "Obsidian"
+                "getVersion" -> "1.0"
+                else -> null
+            }
+        } as PluginMeta
+
+        val noopBasic = object : BasicCommand {
+            override fun execute(commandSourceStack: CommandSourceStack, args: Array<String>) = Unit
+        }
+
+        val registrar = ObsidianCommandRegistrar(fakeDelegate, registry)
+
+        // Overload 1: register(node, description, aliases)
+        registrar.currentModuleId = "home"
+        registrar.register(
+            Commands.literal("home").executes { Command.SINGLE_SUCCESS }.build(),
+            "Go home",
+            listOf("h"),
+        )
+
+        // Overload 2: register(pluginMeta, node, description, aliases)
+        registrar.currentModuleId = "moderation"
+        registrar.register(
+            fakeMeta,
+            Commands.literal("info")
+                .then(Commands.argument("target", StringArgumentType.word()).executes { Command.SINGLE_SUCCESS })
+                .build(),
+            "Player info",
+            emptyList(),
+        )
+
+        // Overload 3: registerWithFlags(pluginMeta, node, description, aliases, flags)
+        registrar.currentModuleId = "economy"
+        registrar.registerWithFlags(
+            fakeMeta,
+            Commands.literal("balance").executes { Command.SINGLE_SUCCESS }.build(),
+            "Check balance",
+            listOf("bal"),
+            emptySet(),
+        )
+
+        // Overload 4: register(label, description, aliases, basicCommand)
+        registrar.currentModuleId = "utility"
+        registrar.register("ping", "Ping server", emptyList(), noopBasic)
+
+        // Overload 5: register(pluginMeta, label, description, aliases, basicCommand)
+        registrar.currentModuleId = "world"
+        registrar.register(fakeMeta, "rtp", "Random teleport", listOf("wild"), noopBasic)
+
+        // After module registration completes, clearing currentModuleId leaves subsequent commands untagged.
+        registrar.currentModuleId = null
+        registrar.register(
+            Commands.literal("untagged").executes { Command.SINGLE_SUCCESS }.build(),
+            "No module",
+            emptyList(),
+        )
+
+        assertEquals("home", registry.getSubcommand("home")?.moduleId)
+        assertEquals("moderation", registry.getSubcommand("info")?.moduleId)
+        assertEquals("economy", registry.getSubcommand("balance")?.moduleId)
+        assertEquals("utility", registry.getSubcommand("ping")?.moduleId)
+        assertEquals("world", registry.getSubcommand("rtp")?.moduleId)
+        assertNull(registry.getSubcommand("untagged")?.moduleId)
+
+        // Verify merging /obsidian info preserves both bare root handler and <target> child.
+        val rootBuilder = Commands.literal("obsidian")
+            .then(Commands.literal("info").executes { Command.SINGLE_SUCCESS })
+        val rootNode = registry.buildRootNode(rootBuilder)
+        val mergedInfo = rootNode.getChild("info")
+        assertNotNull(mergedInfo)
+        assertNotNull(mergedInfo.command, "Root bare /obsidian info handler must be preserved")
+        assertNotNull(mergedInfo.getChild("target"), "Moderation /obsidian info <target> child must be merged")
     }
 }

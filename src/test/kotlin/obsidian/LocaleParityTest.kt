@@ -49,4 +49,33 @@ class LocaleParityTest {
 
         assertEquals(emptySet<String>(), missing, "Missing locale keys referenced in source code")
     }
+
+    @Test
+    fun `matching keys in en_us and ko_kr have identical placeholders`() {
+        val localesDir = Path.of("src/main/resources/locales")
+        val enCfg = YamlConfiguration.loadConfiguration(localesDir.resolve("en_us.yml").toFile())
+        val koCfg = YamlConfiguration.loadConfiguration(localesDir.resolve("ko_kr.yml").toFile())
+        val placeholderRegex = Regex("""\{([a-zA-Z0-9_]+)\}""")
+
+        val leafKeys = enCfg.getKeys(true).filter { !enCfg.isConfigurationSection(it) && koCfg.contains(it) }
+        val mismatches = mutableListOf<String>()
+
+        for (key in leafKeys) {
+            val enText = when {
+                enCfg.isList(key) -> enCfg.getStringList(key).joinToString("\n")
+                else -> enCfg.getString(key).orEmpty()
+            }
+            val koText = when {
+                koCfg.isList(key) -> koCfg.getStringList(key).joinToString("\n")
+                else -> koCfg.getString(key).orEmpty()
+            }
+            val enPlaceholders = placeholderRegex.findAll(enText).map { it.groupValues[1] }.toSet()
+            val koPlaceholders = placeholderRegex.findAll(koText).map { it.groupValues[1] }.toSet()
+            if (enPlaceholders != koPlaceholders) {
+                mismatches += "$key: en=$enPlaceholders ko=$koPlaceholders"
+            }
+        }
+
+        assertEquals(emptyList<String>(), mismatches, "Placeholder mismatches between en_us.yml and ko_kr.yml")
+    }
 }
