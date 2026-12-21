@@ -6,7 +6,7 @@ schedules:
     min-players: 1
     run-per-player: false
     commands:
-      - "broadcast: <aqua>[Tip]</aqua> <gray>Use <white>/help</white> or <white>/ctext rules</white> to view server guides.</gray>"
+      - "broadcast: <aqua>[팁]</aqua> <gray><white>/obsidian help</white> 또는 <white>/ctext rules</white> 명령어로 서버 안내를 확인하세요.</gray>"
   daily_cleanup:
     enabled: false
     daily-at: "04:00"

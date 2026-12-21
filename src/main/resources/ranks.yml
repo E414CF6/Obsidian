@@ -1,7 +1,7 @@
 # PlayTime rank progression & milestone rewards
 ranks:
   default:
-    display-name: "<gray>Visitor</gray>"
+    display-name: "<gray>방문자</gray>"
     color: "#9ca3af"
     light-color: "#4b5563"
     next-rank: member
@@ -9,7 +9,7 @@ ranks:
     cost: 0.0
     commands: [ ]
   member:
-    display-name: "<green>Member</green>"
+    display-name: "<green>멤버</green>"
     color: "#4ade80"
     light-color: "#15803d"
     next-rank: veteran
@@ -18,7 +18,7 @@ ranks:
     commands:
       - "give {player} IRON_INGOT 8"
   veteran:
-    display-name: "<aqua>Veteran</aqua>"
+    display-name: "<aqua>베테랑</aqua>"
     color: "#38bdf8"
     light-color: "#0369a1"
     next-rank: elite
@@ -27,7 +27,7 @@ ranks:
     commands:
       - "give {player} DIAMOND 4"
   elite:
-    display-name: "<gold>Elite</gold>"
+    display-name: "<gold>엘리트</gold>"
     color: "#fbbf24"
     light-color: "#b45309"
     next-rank: ""
@@ -38,12 +38,12 @@ ranks:
 
 rewards:
   first_hour:
-    display-name: "<green>1 Hour Explorer</green>"
+    display-name: "<green>1시간 탐험가</green>"
     required-playtime-seconds: 3600
     commands:
       - "money give {player} 250"
   ten_hours:
-    display-name: "<aqua>10 Hour Adventurer</aqua>"
+    display-name: "<aqua>10시간 모험가</aqua>"
     required-playtime-seconds: 36000
     commands:
       - "money give {player} 2000"

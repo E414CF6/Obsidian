@@ -1,20 +1,20 @@
 # Custom text sections displayed via /ctext <section> [page]
 sections:
   rules:
-    title: "<gradient:#7c3aed:#06b6d4><bold>Server Rules</bold></gradient>"
+    title: "<gradient:#7c3aed:#06b6d4><bold>서버 규칙</bold></gradient>"
     lines-per-page: 6
     lines:
-      - "<gray>1.</gray> <white>Be respectful to other players and staff.</white>"
-      - "<gray>2.</gray> <white>No cheating, x-ray, or unauthorized automation.</white>"
-      - "<gray>3.</gray> <white>Do not spam or advertise external servers in chat.</white>"
-      - "<gray>4.</gray> <white>Respect griefing and PvP rules in claimed areas.</white>"
+      - "<gray>1.</gray> <white>다른 플레이어와 관리자를 서로 존중해 주세요.</white>"
+      - "<gray>2.</gray> <white>치트, 엑스레이, 비인가 자동화 프로그램 사용을 금지합니다.</white>"
+      - "<gray>3.</gray> <white>채팅 도배나 외부 서버 홍보를 하지 마세요.</white>"
+      - "<gray>4.</gray> <white>보호 구역의 건축물 및 PvP 규칙을 지켜 주세요.</white>"
   help:
-    title: "<aqua><bold>Quick Commands</bold></aqua>"
+    title: "<aqua><bold>빠른 명령어</bold></aqua>"
     lines-per-page: 6
     lines:
-      - "<click:run_command:'/spawn'><aqua>/spawn</aqua></click> <gray>- Return to spawn</gray>"
-      - "<click:run_command:'/homes'><aqua>/homes</aqua></click> <gray>- Open your homes GUI</gray>"
-      - "<click:run_command:'/warp'><aqua>/warp</aqua></click> <gray>- Open server warps</gray>"
-      - "<click:run_command:'/kit'><aqua>/kit</aqua></click> <gray>- Open kits menu</gray>"
-      - "<click:run_command:'/bal'><aqua>/bal</aqua></click> <gray>- Check your balance</gray>"
-      - "<click:run_command:'/rankinfo'><aqua>/rankinfo</aqua></click> <gray>- View rank progression</gray>"
+      - "<click:run_command:'/spawn'><aqua>/spawn</aqua></click> <gray>- 스폰으로 이동</gray>"
+      - "<click:run_command:'/homes'><aqua>/homes</aqua></click> <gray>- 홈 메뉴 열기</gray>"
+      - "<click:run_command:'/warp'><aqua>/warp</aqua></click> <gray>- 서버 워프 목록 열기</gray>"
+      - "<click:run_command:'/kit'><aqua>/kit</aqua></click> <gray>- 키트 메뉴 열기</gray>"
+      - "<click:run_command:'/bal'><aqua>/bal</aqua></click> <gray>- 잔액 확인</gray>"
+      - "<click:run_command:'/rankinfo'><aqua>/rankinfo</aqua></click> <gray>- 랭크 진행도 확인</gray>"

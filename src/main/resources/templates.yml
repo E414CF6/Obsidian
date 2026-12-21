@@ -5,34 +5,34 @@
 
 ban-templates:
   Example-Ban-Template:
-    reason: 'Violated community guidelines'
-    message: '<red>You have been banned for violating community guidelines.</red>'
+    reason: '커뮤니티 가이드라인 위반'
+    message: '<red>커뮤니티 가이드라인 위반으로 차단되었습니다.</red>'
     permission: 'obsidian.template.example'
     expire_ladder: '90d'
     ip_template: false
     ladder:
       first:
         duration: '3d'
-        reason: 'First offense - guidelines violation'
+        reason: '1차 위반 - 가이드라인 위반'
       second:
         duration: '14d'
-        reason: 'Second offense - guidelines violation'
+        reason: '2차 위반 - 가이드라인 위반'
       third:
         duration: '30d'
-        reason: 'Third offense - repeated violation'
+        reason: '3차 위반 - 반복 위반'
         actions:
-          - 'bbroadcast <yellow>Player {player} reached strike 3 for guidelines violation.</yellow>'
+          - 'broadcast: <yellow>{player}님이 가이드라인 위반 3차 누적 제재를 받았습니다.</yellow>'
 
 mute-templates:
   Example-Spam:
-    reason: 'Chat spam / excessive caps'
-    message: '<gold>You have been muted for chat spam.</gold>'
+    reason: '채팅 도배 / 과도한 대문자 사용'
+    message: '<gold>채팅 도배로 인해 채팅이 금지되었습니다.</gold>'
     expire_ladder: '30d'
     ip_template: false
     ladder:
       first:
         duration: '1h'
-        message: '<red>First warning for spamming. Please slow down.</red>'
+        message: '<red>도배 1차 제재입니다. 채팅 속도를 조절해 주세요.</red>'
       second:
         duration: '12h'
       third:
@@ -40,11 +40,11 @@ mute-templates:
 
 warn-templates:
   Example-Warning:
-    reason: 'Minor rule violation'
-    message: '<yellow>Warning: Please review server rules.</yellow>'
+    reason: '경미한 규칙 위반'
+    message: '<yellow>경고: 서버 규칙을 다시 확인해 주세요.</yellow>'
     expire_ladder: '14d'
 
 kick-templates:
   Example-AFK:
-    reason: 'AFK in competitive area'
-    message: '<gray>You were kicked for being AFK in a restricted area.</gray>'
+    reason: '경쟁 구역 내 자리비움'
+    message: '<gray>제한 구역에서 자리비움 상태로 추방되었습니다.</gray>'

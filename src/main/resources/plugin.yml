@@ -154,3 +154,316 @@ permissions:
   obsidian.worldlimit.bypass.elytra:
     description: Bypasses per-world elytra restrictions
     default: op
+
+  # Core survival and community player permissions (default: true)
+  obsidian.player:
+    description: Grants access to core survival and community commands
+    default: true
+    children:
+      obsidian.command.home: true
+      obsidian.command.sethome: true
+      obsidian.command.removehome: true
+      obsidian.command.home.showlist: true
+      obsidian.command.warp: true
+      obsidian.command.warp.showlist: true
+      obsidian.command.spawn: true
+      obsidian.command.back: true
+      obsidian.command.dback: true
+      obsidian.command.tpa: true
+      obsidian.command.tpahere: true
+      obsidian.command.tpaccept: true
+      obsidian.command.tpdeny: true
+      obsidian.command.rt: true
+      obsidian.command.pos: true
+      obsidian.command.compass: true
+      obsidian.command.distance: true
+      obsidian.command.balance: true
+      obsidian.command.baltop: true
+      obsidian.command.pay: true
+      obsidian.command.cheque: true
+      obsidian.command.worth: true
+      obsidian.command.sell: true
+      obsidian.command.delivery: true
+      obsidian.command.kit: true
+      obsidian.command.playtime: true
+      obsidian.command.playtimetop: true
+      obsidian.command.rankinfo: true
+      obsidian.command.rankup: true
+      obsidian.command.prewards: true
+      obsidian.command.votes: true
+      obsidian.command.votetop: true
+      obsidian.command.msg: true
+      obsidian.command.reply: true
+      obsidian.command.msgtoggle: true
+      obsidian.command.ignore: true
+      obsidian.command.mail: true
+      obsidian.command.mail.read: true
+      obsidian.command.mail.send: true
+      obsidian.command.mail.clear: true
+      obsidian.command.ctext: true
+      obsidian.command.helpop: true
+      obsidian.command.silence: true
+      obsidian.command.sit: true
+      obsidian.command.shakeitoff: true
+      obsidian.command.options: true
+      obsidian.command.ping: true
+      obsidian.command.list: true
+      obsidian.command.recipe: true
+      obsidian.command.colors: true
+      obsidian.command.solve: true
+      obsidian.command.donate: true
+      obsidian.command.afk: true
+  obsidian.command.home:
+    description: Grants access to /home
+    default: true
+  obsidian.command.sethome:
+    description: Grants access to /sethome
+    default: true
+  obsidian.command.removehome:
+    description: Grants access to /removehome
+    default: true
+  obsidian.command.warp:
+    description: Grants access to /warp
+    default: true
+  obsidian.command.spawn:
+    description: Grants access to /spawn
+    default: true
+  obsidian.command.back:
+    description: Grants access to /back
+    default: true
+  obsidian.command.dback:
+    description: Grants access to /dback
+    default: true
+  obsidian.command.tpa:
+    description: Grants access to /tpa
+    default: true
+  obsidian.command.tpahere:
+    description: Grants access to /tpahere
+    default: true
+  obsidian.command.tpaccept:
+    description: Grants access to /tpaccept
+    default: true
+  obsidian.command.tpdeny:
+    description: Grants access to /tpdeny
+    default: true
+  obsidian.command.rt:
+    description: Grants access to /rt
+    default: true
+  obsidian.command.pos:
+    description: Grants access to /pos and basic selection helpers
+    default: true
+  obsidian.command.compass:
+    description: Grants access to /compass
+    default: true
+  obsidian.command.distance:
+    description: Grants access to /distance
+    default: true
+  obsidian.command.balance:
+    description: Grants access to /balance
+    default: true
+  obsidian.command.baltop:
+    description: Grants access to /baltop
+    default: true
+  obsidian.command.pay:
+    description: Grants access to /pay
+    default: true
+  obsidian.command.cheque:
+    description: Grants access to /cheque
+    default: true
+  obsidian.command.worth:
+    description: Grants access to /worth
+    default: true
+  obsidian.command.sell:
+    description: Grants access to /sell
+    default: true
+  obsidian.command.delivery:
+    description: Grants access to /delivery
+    default: true
+  obsidian.command.kit:
+    description: Grants access to /kit
+    default: true
+  obsidian.command.playtime:
+    description: Grants access to /playtime
+    default: true
+  obsidian.command.playtimetop:
+    description: Grants access to /playtimetop
+    default: true
+  obsidian.command.rankinfo:
+    description: Grants access to /rankinfo
+    default: true
+  obsidian.command.rankup:
+    description: Grants access to /rankup
+    default: true
+  obsidian.command.prewards:
+    description: Grants access to /prewards
+    default: true
+  obsidian.command.votes:
+    description: Grants access to /votes
+    default: true
+  obsidian.command.votetop:
+    description: Grants access to /votetop
+    default: true
+  obsidian.command.msg:
+    description: Grants access to /msg
+    default: true
+  obsidian.command.reply:
+    description: Grants access to /reply
+    default: true
+  obsidian.command.msgtoggle:
+    description: Grants access to /msgtoggle
+    default: true
+  obsidian.command.ignore:
+    description: Grants access to /ignore
+    default: true
+  obsidian.command.mail:
+    description: Grants access to /mail
+    default: true
+  obsidian.command.mail.read:
+    description: Grants access to reading mail
+    default: true
+  obsidian.command.mail.send:
+    description: Grants access to sending mail
+    default: true
+  obsidian.command.mail.clear:
+    description: Grants access to clearing own mail
+    default: true
+  obsidian.command.ctext:
+    description: Grants access to /ctext
+    default: true
+  obsidian.command.helpop:
+    description: Grants access to /helpop
+    default: true
+  obsidian.command.silence:
+    description: Grants access to /silence
+    default: true
+  obsidian.command.sit:
+    description: Grants access to /sit
+    default: true
+  obsidian.command.shakeitoff:
+    description: Grants access to /shakeitoff
+    default: true
+  obsidian.command.options:
+    description: Grants access to /options
+    default: true
+  obsidian.command.ping:
+    description: Grants access to /ping
+    default: true
+  obsidian.command.list:
+    description: Grants access to /list
+    default: true
+  obsidian.command.recipe:
+    description: Grants access to /recipe
+    default: true
+  obsidian.command.colors:
+    description: Grants access to /colors
+    default: true
+  obsidian.command.solve:
+    description: Grants access to /solve
+    default: true
+  obsidian.command.donate:
+    description: Grants access to /donate
+    default: true
+  obsidian.command.afk:
+    description: Grants access to /afk
+    default: true
+
+  # Non-command feature, bypass, notification, and exemption permissions
+  obsidian.afk.bypass:
+    description: Prevents automatic AFK status
+    default: op
+  obsidian.afk.kickbypass:
+    description: Bypasses automatic AFK kick
+    default: op
+  obsidian.armoreffects:
+    description: Allows receiving configured armor potion effects
+    default: op
+  obsidian.bossbar.hpbar:
+    description: Shows target HP BossBar when attacking entities
+    default: op
+  obsidian.chat.bypassmute:
+    description: Bypasses global chat mute
+    default: op
+  obsidian.chat.tag:
+    description: Allows mentioning players with @name in chat
+    default: true
+  obsidian.chatfilter.notify:
+    description: Receives chat filter alerts and audit-log notifications
+    default: op
+  obsidian.commandcost.bypass:
+    description: Bypasses configured command execution costs
+    default: op
+  obsidian.cooldown.bypass:
+    description: Bypasses moderation command cooldowns
+    default: op
+  obsidian.cooldown.bypass.*:
+    description: Bypasses all configured command cooldowns
+    default: op
+  obsidian.egginteract:
+    description: Base permission for changing spawners with spawn eggs (use obsidian.egginteract.<mob> or .all)
+    default: op
+  obsidian.elytra.boost:
+    description: Allows elytra boost via sneak or feather right-click
+    default: op
+  obsidian.exempt:
+    description: Exempts player from all punishments
+    default: op
+  obsidian.exempt.ban:
+    description: Exempts player from bans and IP bans
+    default: op
+  obsidian.exempt.bypass:
+    description: Allows bypassing punishment exemptions when enabled in config
+    default: op
+  obsidian.exempt.mute:
+    description: Exempts player from mutes, IP mutes, and shadow mutes
+    default: op
+  obsidian.group.unlimited:
+    description: Grants unlimited punishment duration limits
+    default: op
+  obsidian.ignore.bypass:
+    description: Bypasses player /ignore and /silence filters
+    default: op
+  obsidian.kit.*:
+    description: Grants access to all permission-gated kits
+    default: op
+  obsidian.kit.bypasscooldown:
+    description: Bypasses kit claim cooldowns
+    default: op
+  obsidian.maintenance.bypass:
+    description: Allows joining and staying online during maintenance mode
+    default: op
+  obsidian.notify.banned_join:
+    description: Receives alerts when a banned player attempts to join
+    default: op
+  obsidian.notify.dupeip_join:
+    description: Receives duplicate-IP alerts on player join
+    default: op
+  obsidian.notify.mute:
+    description: Receives alerts when a muted player attempts to speak
+    default: op
+  obsidian.notify.silent:
+    description: Receives silent punishment notifications
+    default: op
+  obsidian.openshulker:
+    description: Allows opening shulker boxes from hand
+    default: op
+  obsidian.openshulker.edit:
+    description: Allows modifying items inside shulker boxes opened from hand
+    default: op
+  obsidian.patrol.bypass:
+    description: Excludes player from /patrol cycling
+    default: op
+  obsidian.silentchest.edit:
+    description: Allows editing containers while using silent chest mode
+    default: op
+  obsidian.totem.bypass:
+    description: Bypasses totem of undying cooldown
+    default: op
+  obsidian.trialegginteract:
+    description: Base permission for changing trial spawners with spawn eggs (use obsidian.trialegginteract.<mob> or .all)
+    default: op
+  obsidian.warmup.bypass.*:
+    description: Bypasses all configured command warmups
+    default: op
+  obsidian.warp.*:
+    description: Grants access to all permission-gated warps
+    default: op

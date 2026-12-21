@@ -1,7 +1,7 @@
 # Starter kits (editable in-game with /kiteditor or directly in YAML)
 kits:
   starter:
-    display-name: "<green>Starter Kit</green>"
+    display-name: "<green>초보자 키트</green>"
     cooldown-seconds: 86400
     cost: 0.0
     max-uses: 0
@@ -18,7 +18,7 @@ kits:
       - "BREAD:16"
     commands: [ ]
   daily:
-    display-name: "<aqua>Daily Supply</aqua>"
+    display-name: "<aqua>일일 보급품</aqua>"
     cooldown-seconds: 86400
     cost: 0.0
     max-uses: 0

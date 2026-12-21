@@ -70,7 +70,7 @@ teleport:
     max-distance: 0
     show-action-buttons: true
   random:
-    cooldown-seconds: 30
+    # Cooldown for /rt is configured under commands.cooldowns.list.rt
     max-tries: 20
     min-radius: 100
     max-radius: 5000
@@ -126,19 +126,20 @@ votes:
   cooldown-seconds: 0
   max-votes-per-day: 0
   commands-on-vote:
-    - "broadcast: <gold>{player}</gold> <yellow>voted via <aqua>{service}</aqua>!</yellow>"
+    - "broadcast: <gold>{player}</gold> <yellow>님이 <aqua>{service}</aqua>에서 투표하셨습니다!</yellow>"
   extra-rewards:
     10:
       - "console: money give {player} 500"
 
 delivery:
   expire-days: 30
+  return-expired-to-sender: true
 
 moderation:
-  default-ban-reason: "Violated server rules"
-  default-mute-reason: "Muted by staff"
-  default-kick-reason: "Kicked from the server"
-  default-warn-reason: "Warning issued by staff"
+  default-ban-reason: "서버 규칙 위반"
+  default-mute-reason: "관리자에 의한 채팅 금지"
+  default-kick-reason: "서버에서 추방되었습니다"
+  default-warn-reason: "관리자에 의한 경고"
   warn-auto-thresholds:
     3: "mute {player} 30m Reached 3 warnings"
     5: "tempban {player} 1d Reached 5 warnings"
@@ -190,16 +191,16 @@ moderation:
 chat:
   format: "<gray>[<aqua>{rank}</aqua>]</gray> {prefix}<white>{displayname}</white>{suffix} <dark_gray>»</dark_gray> <gray>{message}</gray>"
   hover-info:
-    - "<gold>Player:</gold> <white>{player}</white>"
-    - "<gold>Rank:</gold> <aqua>{rank}</aqua>"
-    - "<gold>Balance:</gold> <green>{balance}</green>"
-    - "<yellow>Click to send a private message</yellow>"
-  msg-send-format: "<gray>[<light_purple>Me</light_purple> <dark_gray>→</dark_gray> <white>{target}</white>]</gray> <white>{message}</white>"
-  msg-receive-format: "<gray>[<white>{sender}</white> <dark_gray>→</dark_gray> <light_purple>Me</light_purple>]</gray> <white>{message}</white>"
+    - "<gold>플레이어:</gold> <white>{player}</white>"
+    - "<gold>랭크:</gold> <aqua>{rank}</aqua>"
+    - "<gold>잔액:</gold> <green>{balance}</green>"
+    - "<yellow>클릭하여 귓속말 보내기</yellow>"
+  msg-send-format: "<gray>[<light_purple>나</light_purple> <dark_gray>→</dark_gray> <white>{target}</white>]</gray> <white>{message}</white>"
+  msg-receive-format: "<gray>[<white>{sender}</white> <dark_gray>→</dark_gray> <light_purple>나</light_purple>]</gray> <white>{message}</white>"
   socialspy-format: "<dark_gray>[SPY]</dark_gray> <gray>{sender} → {target}:</gray> <white>{message}</white>"
-  staffchat-format: "<dark_purple>[Staff]</dark_purple> <white>{sender}</white><gray>: {message}</gray>"
-  helpop-format: "<red>[HelpOp]</red> <white>{sender}</white><gray>: {message}</gray>"
-  broadcast-format: "<dark_gray>[<gradient:#f59e0b:#ef4444><bold>NOTICE</bold></gradient>]</dark_gray> <white>{message}</white>"
+  staffchat-format: "<dark_purple>[관리자]</dark_purple> <white>{sender}</white><gray>: {message}</gray>"
+  helpop-format: "<red>[도움요청]</red> <white>{sender}</white><gray>: {message}</gray>"
+  broadcast-format: "<dark_gray>[<gradient:#f59e0b:#ef4444><bold>공지</bold></gradient>]</dark_gray> <white>{message}</white>"
   delete-button-for-staff: true
   bubble:
     enabled: true
@@ -213,6 +214,8 @@ chat:
   filter:
     enabled: true
     spam-cooldown-ms: 1200
+    repeat-similarity-threshold: 0.85
+    repeat-window-ms: 10000
     anti-caps: true
     caps-min-length: 6
     caps-threshold-percent: 65
@@ -227,27 +230,31 @@ chat:
 tablist:
   enabled: true
   update-interval-seconds: 5
+  sort-mode: NONE
+  respect-vanish: true
+  group-weights: { }
   header:
     - ""
     - "<gradient:#7c3aed:#06b6d4><bold>OBSIDIAN SERVER</bold></gradient>"
-    - "<gray>Online: <aqua>{online}</aqua>  Ping: <green>{ping}ms</green></gray>"
+    - "<gray>접속 중: <aqua>{online}</aqua>  핑: <green>{ping}ms</green></gray>"
     - ""
   footer:
     - ""
-    - "<gray>Balance: <green>{balance}</green>  PlayTime: <yellow>{playtime}</yellow></gray>"
+    - "<gray>잔액: <green>{balance}</green>  플레이 타임: <yellow>{playtime}</yellow></gray>"
     - "<dark_gray>obsidian.example.com</dark_gray>"
   player-format: "<gray>[<aqua>{rank}</aqua>]</gray> <white>{displayname}</white>"
 
 death-messages:
   enabled: true
-  pvp: "<red>☠ <white>{victim}</white> was slain by <white>{killer}</white> using <aqua>{weapon}</aqua>.</red>"
-  fall: "<yellow>☠ <white>{victim}</white> fell from a high place.</yellow>"
-  lava: "<gold>☠ <white>{victim}</white> tried to swim in lava.</gold>"
-  drown: "<blue>☠ <white>{victim}</white> forgot to breathe underwater.</blue>"
-  generic: "<gray>☠ <white>{victim}</white> died.</gray>"
+  pvp: "<red>☠ <white>{victim}</white>님이 <white>{killer}</white>님의 <aqua>{weapon}</aqua>에 의해 처치되었습니다.</red>"
+  fall: "<yellow>☠ <white>{victim}</white>님이 높은 곳에서 추락했습니다.</yellow>"
+  lava: "<gold>☠ <white>{victim}</white>님이 용암에서 헤엄치려 했습니다.</gold>"
+  drown: "<blue>☠ <white>{victim}</white>님이 물속에서 익사했습니다.</blue>"
+  generic: "<gray>☠ <white>{victim}</white>님이 사망했습니다.</gray>"
 
 visual:
   hologram-refresh-seconds: 5
+  portal-particle-seconds: 2
   dynamic-sign-interval-seconds: 5
   disabled-nether-portals: [ ]
 
@@ -285,6 +292,7 @@ spawners:
     silk-touch-required: true
     drop-chance: 100.0
     max-spawners-per-chunk: 0
+    recharge-interval-seconds: 0
 
 combat:
   enabled: true
@@ -319,8 +327,8 @@ server-ops:
   motd: ""
   max-players: -1
   donate-lines:
-    - "<gradient:#7c3aed:#06b6d4><bold>Support the Server</bold></gradient>"
-    - "&7Visit our store: &bhttps://store.example.com"
+    - "<gradient:#7c3aed:#06b6d4><bold>서버 후원 안내</bold></gradient>"
+    - "&7후원 스토어 방문: &bhttps://store.example.com"
 
 painting:
   shift-cycle-enabled: true
@@ -367,3 +375,8 @@ night-speedup:
 world-limits: { }
 
 damage-control: { }
+
+scavenger:
+  book-success-chance: 100.0
+  raw-return-amount: 1
+  blacklisted-materials: [ ]
