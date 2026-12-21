@@ -2,6 +2,8 @@ package obsidian.modules.economy
 
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import obsidian.core.ObsidianContext
 import obsidian.core.database.EconomyRecord
 import org.bukkit.Bukkit
@@ -43,6 +45,7 @@ class EconomyService(private val context: ObsidianContext) : Listener {
 
     private var decimalFormat: DecimalFormat = DecimalFormat("#,##0.##", DecimalFormatSymbols(Locale.US))
     private val balances = ConcurrentHashMap<UUID, CachedAccount>()
+    private val accountLocks = ConcurrentHashMap<UUID, Mutex>()
     private val chequeAmountKey = NamespacedKey(context.plugin, "cheque_amount")
     private val chequeCreatorKey = NamespacedKey(context.plugin, "cheque_creator")
 
@@ -50,7 +53,16 @@ class EconomyService(private val context: ObsidianContext) : Listener {
         @Volatile var username: String,
         @Volatile var balance: Double,
         @Volatile var dirty: Boolean = false,
+        var version: Long = 0L,
+        var persistedVersion: Long = 0L,
     )
+
+    enum class TransferResult {
+        SUCCESS,
+        INVALID,
+        INSUFFICIENT_FUNDS,
+        RECEIVER_MAX_BALANCE,
+    }
 
     init {
         reload()
@@ -77,7 +89,8 @@ class EconomyService(private val context: ObsidianContext) : Listener {
             return loaded.balance
         }
         val name = Bukkit.getOfflinePlayer(uuid).name ?: uuid.toString().take(8)
-        val created = CachedAccount(name, roundMoney(startingBalance), dirty = true)
+        val created =
+            CachedAccount(name, roundMoney(startingBalance), dirty = true, version = 1L, persistedVersion = 0L)
         balances[uuid] = created
         persistSingleAsync(uuid, created)
         return created.balance
@@ -93,6 +106,7 @@ class EconomyService(private val context: ObsidianContext) : Listener {
         val account = getOrCreateAccount(uuid, usernameHint)
         synchronized(account) {
             account.balance = clamped
+            account.version++
             account.dirty = true
         }
         persistSingleAsync(uuid, account)
@@ -105,6 +119,7 @@ class EconomyService(private val context: ObsidianContext) : Listener {
         synchronized(account) {
             val next = roundMoney((account.balance + amount).coerceIn(minBalance, maxBalance))
             account.balance = next
+            account.version++
             account.dirty = true
         }
         persistSingleAsync(uuid, account)
@@ -117,32 +132,51 @@ class EconomyService(private val context: ObsidianContext) : Listener {
         synchronized(account) {
             if (account.balance - amount < minBalance - 1e-6) return false
             account.balance = roundMoney((account.balance - amount).coerceAtLeast(minBalance))
+            account.version++
             account.dirty = true
         }
         persistSingleAsync(uuid, account)
         return true
     }
 
-    fun transfer(fromUuid: UUID, fromName: String, toUuid: UUID, toName: String, amount: Double): Boolean {
-        if (amount <= 0.0 || !amount.isFinite() || fromUuid == toUuid) return false
+    fun transfer(fromUuid: UUID, fromName: String, toUuid: UUID, toName: String, amount: Double): Boolean =
+        transferDetailed(fromUuid, fromName, toUuid, toName, amount) == TransferResult.SUCCESS
+
+    fun transferDetailed(
+        fromUuid: UUID,
+        fromName: String,
+        toUuid: UUID,
+        toName: String,
+        amount: Double,
+    ): TransferResult {
+        if (amount <= 0.0 || !amount.isFinite() || fromUuid == toUuid) return TransferResult.INVALID
         val first = if (fromUuid < toUuid) fromUuid to fromName else toUuid to toName
         val second = if (fromUuid < toUuid) toUuid to toName else fromUuid to fromName
         val acc1 = getOrCreateAccount(first.first, first.second)
         val acc2 = getOrCreateAccount(second.first, second.second)
-        synchronized(acc1) {
+        val outcome = synchronized(acc1) {
             synchronized(acc2) {
                 val senderAcc = if (fromUuid == first.first) acc1 else acc2
                 val receiverAcc = if (fromUuid == first.first) acc2 else acc1
-                if (senderAcc.balance - amount < minBalance - 1e-6) return false
+                if (senderAcc.balance - amount < minBalance - 1e-6) return@synchronized TransferResult.INSUFFICIENT_FUNDS
+                if (wouldExceedMax(receiverAcc.balance, amount, maxBalance)) {
+                    return@synchronized TransferResult.RECEIVER_MAX_BALANCE
+                }
                 senderAcc.balance = roundMoney((senderAcc.balance - amount).coerceAtLeast(minBalance))
+                senderAcc.version++
                 senderAcc.dirty = true
                 receiverAcc.balance = roundMoney((receiverAcc.balance + amount).coerceIn(minBalance, maxBalance))
+                receiverAcc.version++
                 receiverAcc.dirty = true
+                TransferResult.SUCCESS
             }
         }
-        persistSingleAsync(fromUuid, getOrCreateAccount(fromUuid, fromName))
-        persistSingleAsync(toUuid, getOrCreateAccount(toUuid, toName))
-        return true
+        if (outcome != TransferResult.SUCCESS) return outcome
+        val senderAcc = if (fromUuid == first.first) acc1 else acc2
+        val receiverAcc = if (fromUuid == first.first) acc2 else acc1
+        persistSingleAsync(fromUuid, senderAcc)
+        persistSingleAsync(toUuid, receiverAcc)
+        return TransferResult.SUCCESS
     }
 
     suspend fun getTopBalances(limit: Int): List<EconomyRecord> {
@@ -151,21 +185,32 @@ class EconomyService(private val context: ObsidianContext) : Listener {
     }
 
     suspend fun flushDirty(): Int {
-        val snapshot = mutableListOf<Pair<UUID, CachedAccount>>()
-        val records = mutableListOf<EconomyRecord>()
+        data class DirtySnap(val acc: CachedAccount, val version: Long, val record: EconomyRecord)
+
+        val snapshots = mutableListOf<DirtySnap>()
         val now = System.currentTimeMillis()
         for ((uuid, acc) in balances) {
             synchronized(acc) {
                 if (acc.dirty) {
-                    snapshot += uuid to acc
-                    records += EconomyRecord(uuid, acc.username, acc.balance, now)
+                    snapshots += DirtySnap(
+                        acc = acc,
+                        version = acc.version,
+                        record = EconomyRecord(uuid, acc.username, acc.balance, now),
+                    )
                 }
             }
         }
-        if (records.isEmpty()) return 0
-        context.economyRepository.upsertAll(records)
-        snapshot.forEach { (_, acc) -> acc.dirty = false }
-        return records.size
+        if (snapshots.isEmpty()) return 0
+        context.economyRepository.upsertAll(snapshots.map { it.record })
+        for (snap in snapshots) {
+            synchronized(snap.acc) {
+                if (snap.acc.persistedVersion < snap.version) {
+                    snap.acc.persistedVersion = snap.version
+                }
+                snap.acc.dirty = snap.acc.version != snap.acc.persistedVersion
+            }
+        }
+        return snapshots.size
     }
 
     fun flushAllBlocking() {
@@ -208,13 +253,22 @@ class EconomyService(private val context: ObsidianContext) : Listener {
                 val acc = balances.computeIfAbsent(player.uniqueId) {
                     CachedAccount(player.name, loaded.balance, dirty = false)
                 }
-                if (acc.username != player.name) {
-                    acc.username = player.name
-                    acc.dirty = true
+                synchronized(acc) {
+                    if (acc.username != player.name) {
+                        acc.username = player.name
+                        acc.version++
+                        acc.dirty = true
+                    }
                 }
             } else {
                 val acc = balances.computeIfAbsent(player.uniqueId) {
-                    CachedAccount(player.name, roundMoney(startingBalance), dirty = true)
+                    CachedAccount(
+                        player.name,
+                        roundMoney(startingBalance),
+                        dirty = true,
+                        version = 1L,
+                        persistedVersion = 0L
+                    )
                 }
                 persistSingleAsync(player.uniqueId, acc)
             }
@@ -233,6 +287,10 @@ class EconomyService(private val context: ObsidianContext) : Listener {
             context.locale.send(player, "economy.cheque-invalid")
             return
         }
+        if (wouldExceedMax(getBalance(player.uniqueId), amount, maxBalance)) {
+            context.locale.send(player, "economy.cheque-balance-full")
+            return
+        }
         if (item.amount > 1) {
             item.amount -= 1
         } else {
@@ -244,9 +302,14 @@ class EconomyService(private val context: ObsidianContext) : Listener {
 
     private fun getOrCreateAccount(uuid: UUID, usernameHint: String?): CachedAccount {
         balances[uuid]?.let { existing ->
-            if (!usernameHint.isNullOrBlank() && existing.username != usernameHint) {
-                existing.username = usernameHint
-                existing.dirty = true
+            if (!usernameHint.isNullOrBlank()) {
+                synchronized(existing) {
+                    if (existing.username != usernameHint) {
+                        existing.username = usernameHint
+                        existing.version++
+                        existing.dirty = true
+                    }
+                }
             }
             return existing
         }
@@ -257,20 +320,48 @@ class EconomyService(private val context: ObsidianContext) : Listener {
             username = resolvedName,
             balance = loaded?.balance ?: roundMoney(startingBalance),
             dirty = loaded == null,
+            version = if (loaded == null) 1L else 0L,
+            persistedVersion = 0L,
         )
         return balances.putIfAbsent(uuid, acc) ?: acc
     }
 
     private fun persistSingleAsync(uuid: UUID, account: CachedAccount) {
-        val snapshot = EconomyRecord(uuid, account.username, account.balance, System.currentTimeMillis())
         context.scheduler.asyncScope.launch {
-            context.economyRepository.upsertAll(listOf(snapshot))
-            account.dirty = false
+            val mutex = accountLocks.computeIfAbsent(uuid) { Mutex() }
+            mutex.withLock {
+                val (snapVersion, snapshot) = synchronized(account) {
+                    if (!account.dirty && account.version == account.persistedVersion) return@withLock
+                    account.version to EconomyRecord(
+                        uuid,
+                        account.username,
+                        account.balance,
+                        System.currentTimeMillis()
+                    )
+                }
+                runCatching {
+                    context.economyRepository.upsertAll(listOf(snapshot))
+                }.onSuccess {
+                    synchronized(account) {
+                        if (account.persistedVersion < snapVersion) {
+                            account.persistedVersion = snapVersion
+                        }
+                        account.dirty = account.version != account.persistedVersion
+                    }
+                }.onFailure { err ->
+                    context.plugin.logger.warning("Failed to persist economy account $uuid: ${err.message}")
+                }
+            }
         }
     }
 
     companion object {
         fun roundMoney(value: Double): Double = (value * 100.0).roundToLong() / 100.0
+
+        fun wouldExceedMax(currentBalance: Double, amount: Double, maxBalance: Double): Boolean {
+            if (!currentBalance.isFinite() || !amount.isFinite() || amount < 0.0) return true
+            return currentBalance + amount > maxBalance + 1e-6
+        }
 
         /**
          * Parses money amounts such as `500`, `1.5k`, `2m`, `1b`.

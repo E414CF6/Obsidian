@@ -122,7 +122,10 @@ class WarpModule(
                 Commands.argument("name", StringArgumentType.word()).executes { ctx ->
                     val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
                     val name = StringArgumentType.getString(ctx, "name")
-                    warpService.setWarp(player, name)
+                    if (warpService.setWarp(player, name) == null) {
+                        context.locale.send(player, "teleport.unsafe-location")
+                        return@executes 0
+                    }
                     context.locale.send(player, "warp.set", "warp" to name)
                     Command.SINGLE_SUCCESS
                 }.then(
@@ -135,7 +138,10 @@ class WarpModule(
                         val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
                         val name = StringArgumentType.getString(ctx, "name")
                         val group = StringArgumentType.getString(ctx, "group")
-                        warpService.setWarp(player, name, group = group)
+                        if (warpService.setWarp(player, name, group = group) == null) {
+                            context.locale.send(player, "teleport.unsafe-location")
+                            return@executes 0
+                        }
                         context.locale.send(player, "warp.set", "warp" to name)
                         Command.SINGLE_SUCCESS
                     })

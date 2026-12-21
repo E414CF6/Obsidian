@@ -171,14 +171,17 @@ class KitService(private val context: ObsidianContext) : Listener {
             }
         }
 
+        val items = runCatching { kit.resolveItems() }.getOrElse { err ->
+            context.plugin.logger.warning("Failed to decode items for kit '${kit.name}': ${err.message}")
+            return ClaimResult.CorruptedItems
+        }
+
         if (!bypassChecks && kit.cost > 0.0) {
             val eco = context.getService<EconomyService>()
             if (eco != null && !eco.withdraw(player.uniqueId, kit.cost, player.name)) {
                 return ClaimResult.InsufficientFunds(kit.cost)
             }
         }
-
-        val items = kit.resolveItems()
         for (item in items) {
             val leftover = player.inventory.addItem(item.clone())
             if (leftover.isNotEmpty() && dropOverflow) {
@@ -236,7 +239,7 @@ class KitService(private val context: ObsidianContext) : Listener {
                 val rem =
                     if (claim != null) (claim.lastClaimedAt + kit.cooldownSeconds * 1000L - now).coerceAtLeast(0L) else 0L
                 if (rem > 0L) {
-                    lore += context.locale.raw("kit.gui-cooldown", "time" to TextFormatter.formatDuration(rem))
+                    lore += context.locale.raw("kit.gui-cooldown", "time" to context.locale.formatDuration(rem))
                 } else {
                     lore += context.locale.raw("kit.gui-ready")
                 }
@@ -262,6 +265,7 @@ class KitService(private val context: ObsidianContext) : Listener {
             totalPages = totalPages,
             onPrev = { openKitsGui(player, currentPage - 1) },
             onNext = { openKitsGui(player, currentPage + 1) },
+            showClose = true,
         )
         window.open(player)
     }
@@ -280,7 +284,7 @@ class KitService(private val context: ObsidianContext) : Listener {
                 player,
                 "kit.cooldown",
                 "kit" to kit.name,
-                "time" to TextFormatter.formatDuration(res.remainingMillis),
+                "time" to context.locale.formatDuration(res.remainingMillis),
             )
 
             is ClaimResult.InsufficientFunds -> context.locale.send(
@@ -288,6 +292,12 @@ class KitService(private val context: ObsidianContext) : Listener {
                 "kit.insufficient-funds",
                 "kit" to kit.name,
                 "cost" to (eco?.formatMoney(res.cost) ?: res.cost.toString()),
+            )
+
+            ClaimResult.CorruptedItems -> context.locale.send(
+                player,
+                "utility.invalid-item",
+                "item" to kit.name,
             )
         }
     }
@@ -311,7 +321,7 @@ class KitService(private val context: ObsidianContext) : Listener {
                 add(
                     context.locale.raw(
                         "kit.preview-cooldown",
-                        "time" to TextFormatter.formatDuration(kit.cooldownSeconds * 1000L)
+                        "time" to context.locale.formatDuration(kit.cooldownSeconds * 1000L)
                     )
                 )
             }
@@ -444,6 +454,8 @@ class KitService(private val context: ObsidianContext) : Listener {
             totalPages = totalPages,
             onPrev = { openKitEditorGui(player, currentPage - 1) },
             onNext = { openKitEditorGui(player, currentPage + 1) },
+            showClose = true,
+            closeSlot = 53,
         )
         window.open(player)
     }
@@ -539,5 +551,6 @@ class KitService(private val context: ObsidianContext) : Listener {
         data object MaxUsesReached : ClaimResult
         data class OnCooldown(val remainingMillis: Long) : ClaimResult
         data class InsufficientFunds(val cost: Double) : ClaimResult
+        data object CorruptedItems : ClaimResult
     }
 }

@@ -224,6 +224,8 @@ class HomeService(
             totalPages = totalPages,
             onPrev = { openHomesGui(player, currentPage - 1) },
             onNext = { openHomesGui(player, currentPage + 1) },
+            showClose = true,
+            closeSlot = 53,
         )
         window.open(player)
     }
@@ -281,9 +283,14 @@ class HomeService(
         val uuid = event.player.uniqueId
         context.scheduler.asyncScope.launch {
             val records = context.homeRepository.findByOwner(uuid)
-            val map = LinkedHashMap<String, HomeRecord>()
-            records.forEach { map[it.name] = it }
-            cache[uuid] = map
+            val map = cache.computeIfAbsent(uuid) { LinkedHashMap() }
+            synchronized(map) {
+                for (rec in records) {
+                    if (map.keys.none { it.equals(rec.name, ignoreCase = true) }) {
+                        map[rec.name] = rec
+                    }
+                }
+            }
         }
     }
 

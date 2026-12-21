@@ -123,6 +123,8 @@ class TeleportModule(private val context: ObsidianContext) : ObsidianModule {
                                 "source" to target.name,
                                 "target" to sender.name,
                             )
+                        } else {
+                            context.locale.send(sender, "teleport.unsafe-location")
                         }
                     }
                     Command.SINGLE_SUCCESS
@@ -378,13 +380,16 @@ class TeleportModule(private val context: ObsidianContext) : ObsidianModule {
             .executes { ctx ->
                 val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
                 SafeLocationFinder.findHighestSafeLocation(player.location).thenAccept { topLoc ->
-                    if (topLoc == null) {
-                        context.locale.send(player, "teleport.unsafe-location")
-                    } else {
-                        teleportService.teleport(player, topLoc, TeleportCause.COMMAND, ensureSafe = false)
-                            .thenAccept { ok ->
-                                if (ok) context.locale.send(player, "teleport.top-teleported")
-                            }
+                    context.scheduler.runForEntity(player) {
+                        if (topLoc == null) {
+                            context.locale.send(player, "teleport.unsafe-location")
+                        } else {
+                            teleportService.teleport(player, topLoc, TeleportCause.COMMAND, ensureSafe = false)
+                                .thenAccept { ok ->
+                                    if (ok) context.locale.send(player, "teleport.top-teleported")
+                                    else context.locale.send(player, "teleport.unsafe-location")
+                                }
+                        }
                     }
                 }
                 Command.SINGLE_SUCCESS
@@ -430,6 +435,8 @@ class TeleportModule(private val context: ObsidianContext) : ObsidianModule {
                             if (ok) {
                                 context.locale.send(player, "teleport.spawn-teleported")
                                 context.actionBar.pushTransientLocale(player, "teleport.actionbar-spawn")
+                            } else {
+                                context.locale.send(player, "teleport.unsafe-location")
                             }
                         }
                 }
@@ -456,6 +463,8 @@ class TeleportModule(private val context: ObsidianContext) : ObsidianModule {
                                         "source" to target.name,
                                         "target" to "spawn"
                                     )
+                                } else {
+                                    context.locale.send(sender, "teleport.unsafe-location")
                                 }
                             }
                         Command.SINGLE_SUCCESS
@@ -621,6 +630,8 @@ class TeleportModule(private val context: ObsidianContext) : ObsidianModule {
                                     "source" to sender.name,
                                     "target" to target.name,
                                 )
+                            } else {
+                                context.locale.send(sender, "teleport.unsafe-location")
                             }
                         }
                     Command.SINGLE_SUCCESS
@@ -643,6 +654,8 @@ class TeleportModule(private val context: ObsidianContext) : ObsidianModule {
                                             "source" to target.name,
                                             "target" to dest.name,
                                         )
+                                    } else {
+                                        context.locale.send(ctx.source.sender, "teleport.unsafe-location")
                                     }
                                 }
                             Command.SINGLE_SUCCESS
@@ -669,6 +682,8 @@ class TeleportModule(private val context: ObsidianContext) : ObsidianModule {
                                     "source" to target.name,
                                     "target" to sender.name,
                                 )
+                            } else {
+                                context.locale.send(sender, "teleport.unsafe-location")
                             }
                         }
                     Command.SINGLE_SUCCESS
@@ -704,6 +719,8 @@ class TeleportModule(private val context: ObsidianContext) : ObsidianModule {
                                             "y" to y.roundToInt(),
                                             "z" to z.roundToInt(),
                                         )
+                                    } else {
+                                        context.locale.send(player, "teleport.unsafe-location")
                                     }
                                 }
                             Command.SINGLE_SUCCESS
@@ -727,6 +744,8 @@ class TeleportModule(private val context: ObsidianContext) : ObsidianModule {
                                                 "y" to y.roundToInt(),
                                                 "z" to z.roundToInt(),
                                             )
+                                        } else {
+                                            context.locale.send(player, "teleport.unsafe-location")
                                         }
                                     }
                                 Command.SINGLE_SUCCESS
@@ -817,7 +836,10 @@ class TeleportModule(private val context: ObsidianContext) : ObsidianModule {
                         context.locale.send(player, "teleport.down-none")
                     } else {
                         teleportService.teleport(player, found, TeleportCause.COMMAND, ensureSafe = false)
-                            .thenAccept { ok -> if (ok) context.locale.send(player, "teleport.down-teleported") }
+                            .thenAccept { ok ->
+                                if (ok) context.locale.send(player, "teleport.down-teleported")
+                                else context.locale.send(player, "teleport.unsafe-location")
+                            }
                     }
                 }
                 Command.SINGLE_SUCCESS
@@ -886,6 +908,10 @@ class TeleportModule(private val context: ObsidianContext) : ObsidianModule {
                         val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
                         val minR = IntegerArgumentType.getInteger(ctx, "minRadius")
                         val maxR = IntegerArgumentType.getInteger(ctx, "maxRadius")
+                        if (minR >= maxR) {
+                            context.locale.send(player, "general.invalid-number", "input" to "$minR >= $maxR")
+                            return@executes 0
+                        }
                         randomTeleportService.setWorldRtpConfig(player.world, player.location, minR, maxR)
                         context.locale.send(player, "teleport.setrt-done", "world" to player.world.name)
                         Command.SINGLE_SUCCESS

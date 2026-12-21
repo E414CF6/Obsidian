@@ -32,10 +32,14 @@ class TeleportService(private val context: ObsidianContext) : Listener {
         private set
     var backMinDistance: Double = 5.0
         private set
+    var backExpirationSeconds: Int = 0
+        private set
     var backBlacklistedWorlds: Set<String> = emptySet()
         private set
 
     private val invulnerableUntil = ConcurrentHashMap<UUID, Long>()
+    private val backRecordedAt = ConcurrentHashMap<UUID, Long>()
+    private val deathRecordedAt = ConcurrentHashMap<UUID, Long>()
     private val bypassSafePlayers = ConcurrentHashMap.newKeySet<UUID>()
 
     init {
@@ -48,6 +52,7 @@ class TeleportService(private val context: ObsidianContext) : Listener {
         invulnerabilitySeconds = raw.getInt("teleport.invulnerability-seconds", 3).coerceIn(0, 60)
         jumpDefaultDistance = raw.getInt("teleport.jump-default-distance", 50).coerceIn(5, 500)
         backMinDistance = raw.getDouble("teleport.back.min-distance", 5.0).coerceAtLeast(0.0)
+        backExpirationSeconds = raw.getInt("teleport.back.expiration-seconds", 0).coerceAtLeast(0)
         backBlacklistedWorlds = raw.getStringList("teleport.back.blacklisted-worlds").map { it.lowercase() }.toSet()
     }
 
@@ -133,17 +138,38 @@ class TeleportService(private val context: ObsidianContext) : Listener {
         val profile = context.users.getCached(player)
         profile.backLocation = stored
         profile.markDirty()
+        backRecordedAt[player.uniqueId] = System.currentTimeMillis()
     }
 
-    fun getBackLocation(player: Player): Location? = context.users.getCached(player).backLocation?.toBukkitLocation()
+    fun getBackLocation(player: Player): Location? {
+        val profile = context.users.getCached(player)
+        if (isBackExpired(backRecordedAt[player.uniqueId], backExpirationSeconds)) {
+            profile.backLocation = null
+            profile.markDirty()
+            backRecordedAt.remove(player.uniqueId)
+            return null
+        }
+        return profile.backLocation?.toBukkitLocation()
+    }
 
-    fun getDeathLocation(player: Player): Location? = context.users.getCached(player).deathLocation?.toBukkitLocation()
+    fun getDeathLocation(player: Player): Location? {
+        val profile = context.users.getCached(player)
+        if (isBackExpired(deathRecordedAt[player.uniqueId], backExpirationSeconds)) {
+            profile.deathLocation = null
+            profile.markDirty()
+            deathRecordedAt.remove(player.uniqueId)
+            return null
+        }
+        return profile.deathLocation?.toBukkitLocation()
+    }
 
     fun resetBack(player: Player) {
         val profile = context.users.getCached(player)
         profile.backLocation = null
         profile.deathLocation = null
         profile.markDirty()
+        backRecordedAt.remove(player.uniqueId)
+        deathRecordedAt.remove(player.uniqueId)
     }
 
     private fun grantInvulnerability(uuid: UUID) {
@@ -171,6 +197,9 @@ class TeleportService(private val context: ObsidianContext) : Listener {
         profile.deathLocation = stored
         profile.backLocation = stored
         profile.markDirty()
+        val now = System.currentTimeMillis()
+        deathRecordedAt[player.uniqueId] = now
+        backRecordedAt[player.uniqueId] = now
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -200,5 +229,16 @@ class TeleportService(private val context: ObsidianContext) : Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     fun onQuit(event: PlayerQuitEvent) {
         invulnerableUntil.remove(event.player.uniqueId)
+    }
+
+    companion object {
+        fun isBackExpired(
+            recordedAtMillis: Long?,
+            expirationSeconds: Int,
+            nowMillis: Long = System.currentTimeMillis(),
+        ): Boolean {
+            if (expirationSeconds <= 0 || recordedAtMillis == null) return false
+            return nowMillis - recordedAtMillis >= expirationSeconds * 1000L
+        }
     }
 }

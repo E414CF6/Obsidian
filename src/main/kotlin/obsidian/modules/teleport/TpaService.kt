@@ -71,7 +71,7 @@ class TpaService(
                     sender,
                     "teleport.tpa-blocked",
                     "target" to target.name,
-                    "time" to TextFormatter.formatDuration(remaining),
+                    "time" to context.locale.formatDuration(remaining),
                 )
                 return
             } else {
@@ -96,7 +96,7 @@ class TpaService(
 
         list += TpaRequest(sender.uniqueId, target.uniqueId, type)
 
-        val timeText = TextFormatter.formatDuration(expireSeconds * 1000L)
+        val timeText = context.locale.formatDuration(expireSeconds * 1000L)
         context.locale.send(sender, "teleport.tpa-sent", "target" to target.name, "time" to timeText)
 
         val receiveKey = if (type == TpaType.TO_TARGET) "teleport.tpa-received" else "teleport.tpahere-received"
@@ -250,6 +250,7 @@ class TpaService(
             totalPages = totalPages,
             onPrev = { openPlayerSelectorGui(sender, type, currentPage - 1) },
             onNext = { openPlayerSelectorGui(sender, type, currentPage + 1) },
+            showClose = true,
         )
         window.open(sender)
     }

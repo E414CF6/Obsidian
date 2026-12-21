@@ -36,6 +36,7 @@ class RandomTeleportService(
         rtpFile.reload()
         val raw = context.config.raw
         maxTries = raw.getInt("teleport.random.max-tries", 20).coerceIn(1, 100)
+        // Note: /rt cooldown is configured via commands.cooldowns.list.rt.
         minRadius = raw.getInt("teleport.random.min-radius", 100).coerceAtLeast(0)
         maxRadius = raw.getInt("teleport.random.max-radius", 5000).coerceAtLeast(minRadius + 1)
         excludedBiomes =
@@ -128,23 +129,49 @@ class RandomTeleportService(
                 }
 
                 SafeLocationFinder.findHighestSafeLocation(candidate).thenCompose { safeLoc ->
-                    if (safeLoc == null) {
-                        tryAttempt(attempt + 1)
-                    } else {
-                        context.bossBar.hide(player, barId)
-                        teleportService.teleport(
-                            player = player,
-                            destination = safeLoc,
-                            cause = TeleportCause.COMMAND,
-                            ensureSafe = false,
-                            recordBack = true,
-                        ).thenApply { ok -> if (ok) safeLoc else null }
+                    val next = CompletableFuture<Location?>()
+                    context.scheduler.runForEntity(
+                        player,
+                        retired = {
+                            context.bossBar.hide(player, barId)
+                            next.complete(null)
+                        },
+                    ) {
+                        if (!player.isOnline) {
+                            context.bossBar.hide(player, barId)
+                            next.complete(null)
+                            return@runForEntity
+                        }
+                        if (safeLoc == null) {
+                            tryAttempt(attempt + 1).whenComplete { loc, err ->
+                                if (err != null) next.completeExceptionally(err) else next.complete(loc)
+                            }
+                        } else {
+                            context.bossBar.hide(player, barId)
+                            teleportService.teleport(
+                                player = player,
+                                destination = safeLoc,
+                                cause = TeleportCause.COMMAND,
+                                ensureSafe = false,
+                                recordBack = true,
+                            ).whenComplete { ok, err ->
+                                if (err != null) next.completeExceptionally(err)
+                                else next.complete(if (ok == true) safeLoc else null)
+                            }
+                        }
                     }
+                    next
                 }
             }
         }
 
-        return tryAttempt(0)
+        return tryAttempt(0).exceptionally { err ->
+            context.plugin.logger.warning("Random teleport failed for ${player.name}: ${err.message}")
+            context.scheduler.runForEntity(player) {
+                context.bossBar.hide(player, barId)
+            }
+            null
+        }
     }
 
     private fun randomSignedDistance(rng: ThreadLocalRandom, min: Int, max: Int): Int {

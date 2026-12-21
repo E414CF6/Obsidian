@@ -137,12 +137,22 @@ class ProxyModule(private val context: ObsidianContext) : ObsidianModule, Plugin
             .executes { ctx ->
                 requestServerList()
                 val sender = ctx.source.sender
-                context.locale.sendRaw(sender, "proxy.serverlist-header", "count" to knownServers.size)
+                context.locale.sendRaw(sender, "proxy.serverlist-header")
                 if (knownServers.isEmpty()) {
-                    sender.sendMessage(TextFormatter.format("<gray>- ${Bukkit.getServer().name} (${Bukkit.getOnlinePlayers().size})</gray>"))
+                    context.locale.sendRaw(
+                        sender,
+                        "proxy.serverlist-entry",
+                        "server" to Bukkit.getServer().name,
+                        "count" to Bukkit.getOnlinePlayers().size,
+                    )
                 } else {
                     knownServers.entries.sortedBy { it.key.lowercase() }.forEach { (srv, cnt) ->
-                        sender.sendMessage(TextFormatter.format("<gray>- <aqua>$srv</aqua>: <white>$cnt</white></gray>"))
+                        context.locale.sendRaw(
+                            sender,
+                            "proxy.serverlist-entry",
+                            "server" to srv,
+                            "count" to cnt,
+                        )
                     }
                 }
                 Command.SINGLE_SUCCESS

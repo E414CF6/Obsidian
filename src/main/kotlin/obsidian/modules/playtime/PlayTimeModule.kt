@@ -69,8 +69,8 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
             .executes { ctx ->
                 val player = CommandHelper.requirePlayer(context, ctx.source.sender) ?: return@executes 0
                 val rec = rankService.getOrLoadSnapshot(player.uniqueId, player.name)
-                val totalStr = TextFormatter.formatDuration(rec.totalMillis)
-                val dailyStr = TextFormatter.formatDuration(rec.dailyMillis)
+                val totalStr = context.locale.formatDuration(rec.totalMillis)
+                val dailyStr = context.locale.formatDuration(rec.dailyMillis)
                 context.locale.send(
                     player,
                     "playtime.self",
@@ -115,8 +115,8 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
                 sender,
                 "playtime.other",
                 "target" to online.name,
-                "total" to TextFormatter.formatDuration(rec.totalMillis),
-                "daily" to TextFormatter.formatDuration(rec.dailyMillis),
+                "total" to context.locale.formatDuration(rec.totalMillis),
+                "daily" to context.locale.formatDuration(rec.dailyMillis),
             )
             return
         }
@@ -135,8 +135,8 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
                         sender,
                         "playtime.other",
                         "target" to rec.username,
-                        "total" to TextFormatter.formatDuration(rec.totalMillis),
-                        "daily" to TextFormatter.formatDuration(rec.dailyMillis),
+                        "total" to context.locale.formatDuration(rec.totalMillis),
+                        "daily" to context.locale.formatDuration(rec.dailyMillis),
                     )
                 }
             },
@@ -196,7 +196,7 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
                         "playtime.top-entry",
                         "rank" to (i + 1).toString(),
                         "player" to rec.username,
-                        "time" to TextFormatter.formatDuration(rec.totalMillis),
+                        "time" to context.locale.formatDuration(rec.totalMillis),
                     )
                 }
             },
@@ -218,9 +218,13 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
                     )
 
                     is RankService.RankUpResult.NotReady -> {
+                        if (res.blocker == RankService.RankBlocker.SESSION_NOT_LOADED) {
+                            context.locale.send(player, "general.db-timeout")
+                            return@executes 0
+                        }
                         val next = res.nextRank
                         val reqTime =
-                            next?.let { TextFormatter.formatDuration(it.requiredPlaytimeSeconds * 1000L) } ?: "-"
+                            next?.let { context.locale.formatDuration(it.requiredPlaytimeSeconds * 1000L) } ?: "-"
                         val reqCost = next?.let { eco?.formatMoney(it.cost) ?: it.cost.toString() } ?: "-"
                         context.locale.send(
                             player,
@@ -228,6 +232,22 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
                             "req_time" to reqTime,
                             "req_cost" to reqCost,
                         )
+                        if (res.blocker in setOf(
+                                RankService.RankBlocker.PERMISSION,
+                                RankService.RankBlocker.STAT,
+                                RankService.RankBlocker.PLACEHOLDER,
+                            ) && !res.detail.isNullOrBlank()
+                        ) {
+                            player.sendMessage(
+                                TextFormatter.format(
+                                    "<gray>- ${res.blocker!!.name}: <yellow>${
+                                        TextFormatter.escape(
+                                            res.detail
+                                        )
+                                    }</yellow></gray>"
+                                )
+                            )
+                        }
                     }
                 }
                 Command.SINGLE_SUCCESS
@@ -298,7 +318,7 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
                     lore = listOf(
                         context.locale.raw(
                             "playtime.top-gui-total",
-                            "time" to TextFormatter.formatDuration(rec.totalMillis)
+                            "time" to context.locale.formatDuration(rec.totalMillis)
                         ),
                         context.locale.raw("playtime.top-gui-rank", "rank" to rec.currentRank),
                     ),
@@ -312,6 +332,7 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
             totalPages = totalPages,
             onPrev = { openPlayTimeTopGui(player, top, page - 1) },
             onNext = { openPlayTimeTopGui(player, top, page + 1) },
+            showClose = true,
         )
         window.open(player)
     }
@@ -338,7 +359,7 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
                 add(
                     context.locale.raw(
                         "playtime.rank-gui-req-time",
-                        "time" to TextFormatter.formatDuration(r.requiredPlaytimeSeconds * 1000L)
+                        "time" to context.locale.formatDuration(r.requiredPlaytimeSeconds * 1000L)
                     )
                 )
                 add(
@@ -374,7 +395,7 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
                         context.locale.raw("playtime.rank-gui-next", "next" to next.displayName),
                         context.locale.raw(
                             "playtime.rank-gui-req-time",
-                            "time" to TextFormatter.formatDuration(reqTime)
+                            "time" to context.locale.formatDuration(reqTime)
                         ),
                         context.locale.raw(
                             "playtime.rank-gui-req-cost",
@@ -406,7 +427,7 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
                     context.actionBar.pushTransientLocale(
                         click.player,
                         "playtime.rank-not-ready",
-                        "req_time" to TextFormatter.formatDuration(reqTime),
+                        "req_time" to context.locale.formatDuration(reqTime),
                         "req_cost" to (eco?.formatMoney(next.cost) ?: next.cost.toString()),
                     )
                 }
@@ -430,8 +451,16 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
         for (reward in rewards) {
             while (slot % 9 == 0 || slot % 9 == 8) slot++
             if (slot >= 35) break
-            val isClaimed = reward.id.lowercase() in rec.claimedRewards
-            val isReady = !isClaimed && rec.totalMillis >= reward.requiredPlaytimeSeconds * 1000L
+            val nextClaimKey = RankRequirementEvaluator.nextClaimKey(
+                rewardId = reward.id,
+                requiredSeconds = reward.requiredPlaytimeSeconds,
+                repeatable = reward.repeatable,
+                intervalSeconds = reward.intervalSeconds,
+                totalMillis = rec.totalMillis,
+                claimedKeys = rec.claimedRewards,
+            )
+            val isReady = nextClaimKey != null
+            val isClaimed = !isReady && rec.totalMillis >= reward.requiredPlaytimeSeconds * 1000L
             if (isReady) availableCount++
             val mat = when {
                 isClaimed -> Material.LIME_DYE
@@ -446,7 +475,7 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
             val lore = listOf(
                 context.locale.raw(
                     "playtime.rank-gui-req-time",
-                    "time" to TextFormatter.formatDuration(reward.requiredPlaytimeSeconds * 1000L)
+                    "time" to context.locale.formatDuration(reward.requiredPlaytimeSeconds * 1000L)
                 ),
                 context.locale.raw(statusKey),
             )
@@ -677,6 +706,7 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
             totalPages = totalPages,
             onPrev = { openVoteTopGui(player, all, page - 1) },
             onNext = { openVoteTopGui(player, all, page + 1) },
+            showClose = true,
         )
         window.open(player)
     }
@@ -786,7 +816,7 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
                                     ctx.source.sender,
                                     "playtime.edited",
                                     "target" to online.name,
-                                    "total" to TextFormatter.formatDuration(updated.totalMillis),
+                                    "total" to context.locale.formatDuration(updated.totalMillis),
                                 )
                             } else {
                                 CommandHelper.dispatchAsync(context, ctx.source.sender, {
@@ -805,7 +835,7 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
                                             ctx.source.sender,
                                             "playtime.edited",
                                             "target" to updated.username,
-                                            "total" to TextFormatter.formatDuration(updated.totalMillis),
+                                            "total" to context.locale.formatDuration(updated.totalMillis),
                                         )
                                     }
                                 }
@@ -825,7 +855,7 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
                 val all = rankService.getAllRanks()
                 context.locale.sendRaw(sender, "playtime.ranklist-header", "count" to all.size)
                 for (r in all) {
-                    val req = TextFormatter.formatDuration(r.requiredPlaytimeSeconds * 1000L)
+                    val req = context.locale.formatDuration(r.requiredPlaytimeSeconds * 1000L)
                     sender.sendMessage(
                         TextFormatter.format("<gray>- <aqua>${r.displayName}</aqua> (<white>${r.id}</white>): <yellow>$req</yellow>, <green>${r.cost}</green></gray>")
                     )
@@ -949,8 +979,8 @@ class PlayTimeModule(private val context: ObsidianContext) : ObsidianModule {
             sender,
             "playtime.cplaytime-info",
             "target" to name,
-            "total" to TextFormatter.formatDuration(snap.totalMillis),
-            "daily" to TextFormatter.formatDuration(snap.dailyMillis),
+            "total" to context.locale.formatDuration(snap.totalMillis),
+            "daily" to context.locale.formatDuration(snap.dailyMillis),
             "rank" to curRank,
             "next" to nextRank,
         )

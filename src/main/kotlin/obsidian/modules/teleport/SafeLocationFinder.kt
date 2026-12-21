@@ -71,8 +71,9 @@ object SafeLocationFinder {
         val localX = target.blockX and 15
         val localZ = target.blockZ and 15
 
-        return world.getChunkAtAsync(chunkX, chunkZ, true).thenApplyAsync { chunk ->
-            val snapshot = chunk.getChunkSnapshot(true, false, false)
+        return world.getChunkAtAsync(chunkX, chunkZ, true).thenApply { chunk ->
+            chunk.getChunkSnapshot(true, false, false)
+        }.thenApplyAsync { snapshot ->
             val maxY = if (world.environment == World.Environment.NETHER) {
                 minOf(world.maxHeight - 2, 125)
             } else {
@@ -114,8 +115,9 @@ object SafeLocationFinder {
         val localX = location.blockX and 15
         val localZ = location.blockZ and 15
 
-        return world.getChunkAtAsync(chunkX, chunkZ, true).thenApplyAsync { chunk ->
-            val snapshot = chunk.getChunkSnapshot(true, false, false)
+        return world.getChunkAtAsync(chunkX, chunkZ, true).thenApply { chunk ->
+            chunk.getChunkSnapshot(true, false, false)
+        }.thenApplyAsync { snapshot ->
             val topY = highestStandingSearchStartY(
                 highestBlockY = snapshot.getHighestBlockYAt(localX, localZ),
                 isNether = world.environment == World.Environment.NETHER,

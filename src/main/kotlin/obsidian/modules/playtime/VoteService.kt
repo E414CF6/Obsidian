@@ -13,8 +13,7 @@ import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Tracks player vote counts, milestone rewards, cooldowns, and NuVotifier hook integration
- * (modeled after CMI's `VotifierManager`).
+ * Tracks player vote counts, milestone rewards, cooldowns, and NuVotifier hook integration.
  */
 class VoteService(private val context: ObsidianContext) : Listener {
 
@@ -66,15 +65,26 @@ class VoteService(private val context: ObsidianContext) : Listener {
             }
         }
         extraRewards = rewardsMap
+        pruneExpired(System.currentTimeMillis())
+    }
+
+    fun pruneExpired(now: Long = System.currentTimeMillis()) {
+        serviceCooldowns.entries.removeIf { it.value <= now }
+        val cutoff = now - 86_400_000L
+        ipDailyVotes.entries.removeIf { (_, timestamps) ->
+            synchronized(timestamps) {
+                timestamps.removeIf { it < cutoff }
+                timestamps.isEmpty()
+            }
+        }
     }
 
     fun loadAllAsync() {
         context.scheduler.asyncScope.launch {
             runCatching {
                 val all = context.voteRepository.findAll()
-                cache.clear()
                 for (rec in all) {
-                    cache[rec.uuid] = rec
+                    cache.putIfAbsent(rec.uuid, rec)
                 }
             }.onFailure { err ->
                 context.plugin.logger.warning("Failed to load vote records: ${err.message}")
@@ -156,7 +166,6 @@ class VoteService(private val context: ObsidianContext) : Listener {
             val cdKey = "${uuid}:${serviceName.lowercase()}"
             val readyAt = serviceCooldowns[cdKey] ?: 0L
             if (now < readyAt) return false
-            serviceCooldowns[cdKey] = now + cooldownSeconds * 1000L
         }
 
         if (maxVotesPerDay > 0 && !ipAddress.isNullOrBlank()) {
@@ -167,6 +176,15 @@ class VoteService(private val context: ObsidianContext) : Listener {
                 if (timestamps.size >= maxVotesPerDay) return false
                 timestamps += now
             }
+        }
+
+        if (cooldownSeconds > 0) {
+            val cdKey = "${uuid}:${serviceName.lowercase()}"
+            serviceCooldowns[cdKey] = now + cooldownSeconds * 1000L
+        }
+
+        if (serviceCooldowns.size > 512 || ipDailyVotes.size > 512) {
+            pruneExpired(now)
         }
 
         val updated = cache.compute(uuid) { _, existing ->

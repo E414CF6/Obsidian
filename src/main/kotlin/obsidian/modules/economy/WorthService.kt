@@ -64,13 +64,8 @@ class WorthService(
 
     fun getItemSellPrice(item: ItemStack): Double? {
         val base = getSellPrice(item.type) ?: return null
-        var total = base
-        for ((ench, level) in item.enchantments) {
-            val key = ench.key.value().lowercase()
-            val perLevel = enchantPrices[key] ?: 0.0
-            total += perLevel * level
-        }
-        return EconomyService.roundMoney(total)
+        val enchMap = item.enchantments.entries.associate { (ench, level) -> ench.key.value().lowercase() to level }
+        return calculateItemSellPrice(base, enchMap, enchantPrices)
     }
 
     fun getEnchantWorth(enchantKey: String): Double? = enchantPrices[enchantKey.lowercase()]
@@ -135,7 +130,7 @@ class WorthService(
                     val unit = EconomyService.roundMoney((sum * 0.95) / result.amount)
                     if (unit > 0.0) {
                         computed[outMat] = unit
-                        setSellPrice(outMat, unit)
+                        setSellPrice(outMat, unit, saveYaml = false)
                         worthFile.yaml.set("materials.${outMat.name}", unit)
                         added++
                         changed = true
@@ -148,10 +143,14 @@ class WorthService(
         return added
     }
 
-    fun setSellPrice(material: Material, price: Double) {
+    fun setSellPrice(material: Material, price: Double, saveYaml: Boolean = true) {
         val rounded = EconomyService.roundMoney(price)
         if (rounded <= 0.0) {
             prices.remove(material)
+            if (saveYaml) {
+                worthFile.yaml.set("materials.${material.name}", null)
+                worthFile.save()
+            }
             context.scheduler.asyncScope.launch {
                 context.economyRepository.deleteWorth(material.name)
             }
@@ -159,6 +158,10 @@ class WorthService(
         }
         val record = WorthRecord(material.name, rounded, null)
         prices[material] = record
+        if (saveYaml) {
+            worthFile.yaml.set("materials.${material.name}", rounded)
+            worthFile.save()
+        }
         context.scheduler.asyncScope.launch {
             context.economyRepository.upsertWorth(record)
         }
@@ -167,7 +170,7 @@ class WorthService(
     fun sellHand(player: Player): SellResult {
         val item = player.inventory.itemInMainHand
         if (item.type.isAir) return SellResult(0, 0.0)
-        val unitPrice = getSellPrice(item.type) ?: return SellResult(0, 0.0)
+        val unitPrice = getItemSellPrice(item) ?: return SellResult(0, 0.0)
         val count = item.amount
         val total = EconomyService.roundMoney(unitPrice * count)
         player.inventory.setItemInMainHand(null)
@@ -182,7 +185,7 @@ class WorthService(
         for (i in contents.indices) {
             val item: ItemStack = contents[i] ?: continue
             if (item.type.isAir) continue
-            val unitPrice = getSellPrice(item.type) ?: continue
+            val unitPrice = getItemSellPrice(item) ?: continue
             totalCount += item.amount
             totalEarned += unitPrice * item.amount
             contents[i] = null
@@ -195,4 +198,21 @@ class WorthService(
     }
 
     data class SellResult(val itemCount: Int, val totalEarned: Double)
+
+    companion object {
+        fun calculateItemSellPrice(
+            basePrice: Double,
+            enchantments: Map<String, Int>,
+            enchantPrices: Map<String, Double>,
+        ): Double {
+            var total = basePrice
+            for ((key, level) in enchantments) {
+                val perLevel = enchantPrices[key.lowercase()] ?: 0.0
+                if (level > 0 && perLevel > 0.0) {
+                    total += perLevel * level
+                }
+            }
+            return EconomyService.roundMoney(total)
+        }
+    }
 }

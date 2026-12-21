@@ -257,6 +257,8 @@ class WarpService(
             totalPages = totalPages,
             onPrev = { openWarpsGui(player, currentPage - 1, group) },
             onNext = { openWarpsGui(player, currentPage + 1, group) },
+            showClose = true,
+            closeSlot = 53,
         )
         window.open(player)
     }

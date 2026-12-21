@@ -6,6 +6,7 @@ import net.kyori.adventure.bossbar.BossBar
 import obsidian.core.ObsidianContext
 import obsidian.core.config.YamlConfigFile
 import obsidian.core.database.PlayTimeRecord
+import obsidian.integration.PlaceholderService
 import obsidian.modules.economy.EconomyService
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
@@ -27,6 +28,9 @@ data class RankDefinition(
     val commands: List<String>,
     val color: String? = null,
     val lightColor: String? = null,
+    val requiredPermissions: List<String> = emptyList(),
+    val statRequirements: List<StatRequirement> = emptyList(),
+    val placeholderRequirements: List<PlaceholderRequirement> = emptyList(),
 )
 
 data class PlayTimeReward(
@@ -34,6 +38,8 @@ data class PlayTimeReward(
     val displayName: String,
     val requiredPlaytimeSeconds: Long,
     val commands: List<String>,
+    val repeatable: Boolean = false,
+    val intervalSeconds: Long = 0L,
 )
 
 /**
@@ -45,9 +51,9 @@ class RankService(private val context: ObsidianContext) : Listener {
     private val ranks = LinkedHashMap<String, RankDefinition>()
     private val rewards = LinkedHashMap<String, PlayTimeReward>()
 
-    private data class SessionState(
-        var record: PlayTimeRecord,
-        var lastTickAt: Long,
+    private class SessionState(
+        @Volatile var record: PlayTimeRecord,
+        @Volatile var lastTickAt: Long,
     )
 
     private val sessions = ConcurrentHashMap<UUID, SessionState>()
@@ -67,6 +73,10 @@ class RankService(private val context: ObsidianContext) : Listener {
             for (key in sec.getKeys(false)) {
                 val node = sec.getConfigurationSection(key) ?: continue
                 val next = node.getString("next-rank", "")?.takeIf { it.isNotBlank() }
+                val stats = node.getStringList("requirements.stats")
+                    .mapNotNull(RankRequirementEvaluator::parseStatRequirement)
+                val phReqs = node.getStringList("requirements.placeholders")
+                    .mapNotNull(RankRequirementEvaluator::parsePlaceholderRequirement)
                 ranks[key.lowercase()] = RankDefinition(
                     id = key,
                     displayName = node.getString("display-name", key) ?: key,
@@ -76,6 +86,9 @@ class RankService(private val context: ObsidianContext) : Listener {
                     commands = node.getStringList("commands"),
                     color = node.getString("color")?.takeIf { it.isNotBlank() },
                     lightColor = node.getString("light-color")?.takeIf { it.isNotBlank() },
+                    requiredPermissions = node.getStringList("requirements.permissions"),
+                    statRequirements = stats,
+                    placeholderRequirements = phReqs,
                 )
             }
         }
@@ -89,6 +102,8 @@ class RankService(private val context: ObsidianContext) : Listener {
                     displayName = node.getString("display-name", key) ?: key,
                     requiredPlaytimeSeconds = node.getLong("required-playtime-seconds", 0L).coerceAtLeast(0L),
                     commands = node.getStringList("commands"),
+                    repeatable = node.getBoolean("repeatable", false),
+                    intervalSeconds = node.getLong("interval-seconds", 0L).coerceAtLeast(0L),
                 )
             }
         }
@@ -102,22 +117,42 @@ class RankService(private val context: ObsidianContext) : Listener {
 
     fun claimSingleReward(player: Player, rewardId: String): PlayTimeReward? {
         val state = sessions[player.uniqueId] ?: return null
-        accumulateSession(state)
         val reward = rewards[rewardId.lowercase()] ?: return null
-        val key = reward.id.lowercase()
-        val claimed = state.record.claimedRewards.toMutableSet()
-        if (key in claimed) return null
-        if (state.record.totalMillis < reward.requiredPlaytimeSeconds * 1000L) return null
-        claimed += key
+        val updated = synchronized(state) {
+            accumulateSession(state)
+            val claimed = state.record.claimedRewards.toMutableSet()
+            val claimKey = RankRequirementEvaluator.nextClaimKey(
+                rewardId = reward.id,
+                requiredSeconds = reward.requiredPlaytimeSeconds,
+                repeatable = reward.repeatable,
+                intervalSeconds = reward.intervalSeconds,
+                totalMillis = state.record.totalMillis,
+                claimedKeys = claimed,
+            ) ?: return null
+            claimed += claimKey
+            val next = state.record.copy(claimedRewards = claimed, updatedAt = System.currentTimeMillis())
+            state.record = next
+            next
+        }
         for (cmd in reward.commands) {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.replace("{player}", player.name))
         }
-        val updated = state.record.copy(claimedRewards = claimed, updatedAt = System.currentTimeMillis())
-        state.record = updated
         context.scheduler.asyncScope.launch {
             context.playTimeRepository.upsertAll(listOf(updated))
         }
         return reward
+    }
+
+    suspend fun getOrLoadSnapshotAsync(uuid: UUID, nameHint: String? = null): PlayTimeRecord {
+        sessions[uuid]?.let { state ->
+            accumulateSession(state)
+            return state.record
+        }
+        return context.playTimeRepository.findByUuid(uuid) ?: PlayTimeRecord(
+            uuid = uuid,
+            username = nameHint ?: Bukkit.getOfflinePlayer(uuid).name ?: uuid.toString().take(8),
+            dayKey = LocalDate.now().toString(),
+        )
     }
 
     fun getOrLoadSnapshot(uuid: UUID, nameHint: String? = null): PlayTimeRecord {
@@ -167,30 +202,66 @@ class RankService(private val context: ObsidianContext) : Listener {
     }
 
     fun tryRankUp(player: Player, chargeCost: Boolean = true, silentIfNotReady: Boolean = false): RankUpResult {
-        val state = sessions[player.uniqueId] ?: return RankUpResult.NotReady(null)
-        accumulateSession(state)
-        val current = getRank(state.record.currentRank) ?: RankDefinition(
-            state.record.currentRank, state.record.currentRank, null, 0L, 0.0, emptyList()
+        val state = sessions[player.uniqueId] ?: return RankUpResult.NotReady(null, RankBlocker.SESSION_NOT_LOADED)
+        val snapshot = synchronized(state) {
+            accumulateSession(state)
+            state.record
+        }
+        val current = getRank(snapshot.currentRank) ?: RankDefinition(
+            snapshot.currentRank, snapshot.currentRank, null, 0L, 0.0, emptyList()
         )
         val nextId = current.nextRank ?: return RankUpResult.AlreadyMax(current)
         val nextRank = getRank(nextId) ?: return RankUpResult.AlreadyMax(current)
 
         val requiredMillis = nextRank.requiredPlaytimeSeconds * 1000L
-        if (state.record.totalMillis < requiredMillis) {
-            return RankUpResult.NotReady(nextRank)
+        if (snapshot.totalMillis < requiredMillis) {
+            return RankUpResult.NotReady(nextRank, RankBlocker.PLAYTIME)
+        }
+        val missingPerm = nextRank.requiredPermissions.firstOrNull {
+            !player.hasPermission(it) && !player.hasPermission("obsidian.admin")
+        }
+        if (missingPerm != null) {
+            return RankUpResult.NotReady(nextRank, RankBlocker.PERMISSION, missingPerm)
+        }
+        val missingStat = nextRank.statRequirements.firstOrNull { !RankRequirementEvaluator.checkStat(player, it) }
+        if (missingStat != null) {
+            val label = buildString {
+                append(missingStat.statisticKey)
+                missingStat.qualifier?.let { append(':').append(it) }
+                append(">=").append(missingStat.minValue)
+            }
+            return RankUpResult.NotReady(nextRank, RankBlocker.STAT, label)
+        }
+        val ph = context.getService<PlaceholderService>()
+        if (nextRank.placeholderRequirements.isNotEmpty() && ph != null) {
+            val failedPh = nextRank.placeholderRequirements.firstOrNull { req ->
+                val rawVal = ph.applyPlaceholders(player, req.placeholder).replace(",", "").trim()
+                val actual = rawVal.toDoubleOrNull() ?: return@firstOrNull true
+                !RankRequirementEvaluator.compareNumeric(actual, req.operator, req.expected)
+            }
+            if (failedPh != null) {
+                return RankUpResult.NotReady(
+                    nextRank,
+                    RankBlocker.PLACEHOLDER,
+                    "${failedPh.placeholder} ${failedPh.operator} ${failedPh.expected}",
+                )
+            }
         }
         val eco = context.getService<EconomyService>()
         if (chargeCost && nextRank.cost > 0.0 && eco != null) {
             if (!eco.withdraw(player.uniqueId, nextRank.cost, player.name)) {
-                return RankUpResult.NotReady(nextRank)
+                return RankUpResult.NotReady(nextRank, RankBlocker.COST, eco.formatMoney(nextRank.cost))
             }
         }
 
-        val updated = state.record.copy(
-            currentRank = nextRank.id,
-            updatedAt = System.currentTimeMillis(),
-        )
-        state.record = updated
+        val updated = synchronized(state) {
+            val next = state.record.copy(
+                currentRank = nextRank.id,
+                updatedAt = System.currentTimeMillis(),
+            )
+            state.record = next
+            next
+        }
         context.scheduler.asyncScope.launch {
             context.playTimeRepository.upsertAll(listOf(updated))
         }
@@ -228,8 +299,10 @@ class RankService(private val context: ObsidianContext) : Listener {
         }
         val updated = current.copy(totalMillis = nextTotal, updatedAt = now)
         sessions[uuid]?.let { state ->
-            state.record = updated
-            state.lastTickAt = now
+            synchronized(state) {
+                state.record = updated
+                state.lastTickAt = now
+            }
         }
         context.scheduler.asyncScope.launch {
             context.playTimeRepository.upsertAll(listOf(updated))
@@ -248,7 +321,9 @@ class RankService(private val context: ObsidianContext) : Listener {
         val now = System.currentTimeMillis()
         val current = getOrLoadSnapshot(uuid, username)
         val updated = current.copy(currentRank = rank.id, updatedAt = now)
-        sessions[uuid]?.let { it.record = updated }
+        sessions[uuid]?.let { state ->
+            synchronized(state) { state.record = updated }
+        }
         context.scheduler.asyncScope.launch {
             context.playTimeRepository.upsertAll(listOf(updated))
         }
@@ -266,27 +341,34 @@ class RankService(private val context: ObsidianContext) : Listener {
 
     fun claimAvailableRewards(player: Player): List<PlayTimeReward> {
         val state = sessions[player.uniqueId] ?: return emptyList()
-        accumulateSession(state)
-        val claimed = state.record.claimedRewards.toMutableSet()
         val newlyClaimed = mutableListOf<PlayTimeReward>()
-
-        for (reward in rewards.values) {
-            val key = reward.id.lowercase()
-            if (key in claimed) continue
-            if (state.record.totalMillis >= reward.requiredPlaytimeSeconds * 1000L) {
-                claimed += key
+        val updated = synchronized(state) {
+            accumulateSession(state)
+            val claimed = state.record.claimedRewards.toMutableSet()
+            for (reward in rewards.values) {
+                val claimKey = RankRequirementEvaluator.nextClaimKey(
+                    rewardId = reward.id,
+                    requiredSeconds = reward.requiredPlaytimeSeconds,
+                    repeatable = reward.repeatable,
+                    intervalSeconds = reward.intervalSeconds,
+                    totalMillis = state.record.totalMillis,
+                    claimedKeys = claimed,
+                ) ?: continue
+                claimed += claimKey
                 newlyClaimed += reward
-                for (cmd in reward.commands) {
-                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.replace("{player}", player.name))
-                }
+            }
+            if (newlyClaimed.isEmpty()) return emptyList()
+            val next = state.record.copy(claimedRewards = claimed, updatedAt = System.currentTimeMillis())
+            state.record = next
+            next
+        }
+        for (reward in newlyClaimed) {
+            for (cmd in reward.commands) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd.replace("{player}", player.name))
             }
         }
-        if (newlyClaimed.isNotEmpty()) {
-            val updated = state.record.copy(claimedRewards = claimed, updatedAt = System.currentTimeMillis())
-            state.record = updated
-            context.scheduler.asyncScope.launch {
-                context.playTimeRepository.upsertAll(listOf(updated))
-            }
+        context.scheduler.asyncScope.launch {
+            context.playTimeRepository.upsertAll(listOf(updated))
         }
         return newlyClaimed
     }
@@ -323,21 +405,36 @@ class RankService(private val context: ObsidianContext) : Listener {
     }
 
     private fun accumulateSession(state: SessionState, now: Long = System.currentTimeMillis()) {
-        val delta = (now - state.lastTickAt).coerceAtLeast(0L)
-        val today = LocalDate.now().toString()
-        val dailyBase = if (state.record.dayKey == today) state.record.dailyMillis else 0L
-        state.record = state.record.copy(
-            totalMillis = state.record.totalMillis + delta,
-            dailyMillis = dailyBase + delta,
-            dayKey = today,
-            updatedAt = now,
-        )
-        state.lastTickAt = now
+        synchronized(state) {
+            val delta = (now - state.lastTickAt).coerceAtLeast(0L)
+            val today = LocalDate.now().toString()
+            val dailyBase = if (state.record.dayKey == today) state.record.dailyMillis else 0L
+            state.record = state.record.copy(
+                totalMillis = state.record.totalMillis + delta,
+                dailyMillis = dailyBase + delta,
+                dayKey = today,
+                updatedAt = now,
+            )
+            state.lastTickAt = now
+        }
+    }
+
+    enum class RankBlocker {
+        SESSION_NOT_LOADED,
+        PLAYTIME,
+        PERMISSION,
+        STAT,
+        PLACEHOLDER,
+        COST,
     }
 
     sealed interface RankUpResult {
         data class Promoted(val oldRank: RankDefinition, val newRank: RankDefinition) : RankUpResult
         data class AlreadyMax(val currentRank: RankDefinition) : RankUpResult
-        data class NotReady(val nextRank: RankDefinition?) : RankUpResult
+        data class NotReady(
+            val nextRank: RankDefinition?,
+            val blocker: RankBlocker? = null,
+            val detail: String? = null,
+        ) : RankUpResult
     }
 }

@@ -181,13 +181,21 @@ class EconomyModule(private val context: ObsidianContext) : ObsidianModule {
             )
             return 0
         }
-        if (!economyService.transfer(sender.uniqueId, sender.name, target.uniqueId, target.name, amount)) {
-            context.locale.send(
-                sender,
-                "economy.insufficient-funds",
-                "amount" to economyService.formatMoney(amount),
-            )
-            return 0
+        when (economyService.transferDetailed(sender.uniqueId, sender.name, target.uniqueId, target.name, amount)) {
+            EconomyService.TransferResult.SUCCESS -> Unit
+            EconomyService.TransferResult.RECEIVER_MAX_BALANCE -> {
+                context.locale.send(sender, "economy.receiver-balance-full", "target" to target.name)
+                return 0
+            }
+
+            else -> {
+                context.locale.send(
+                    sender,
+                    "economy.insufficient-funds",
+                    "amount" to economyService.formatMoney(amount),
+                )
+                return 0
+            }
         }
         val formatted = economyService.formatMoney(amount)
         context.locale.send(sender, "economy.paid", "target" to target.name, "amount" to formatted)
@@ -241,6 +249,7 @@ class EconomyModule(private val context: ObsidianContext) : ObsidianModule {
             totalPages = totalPages,
             onPrev = { openPaySelectorGui(sender, currentPage - 1) },
             onNext = { openPaySelectorGui(sender, currentPage + 1) },
+            showClose = true,
         )
         window.open(sender)
     }
@@ -503,6 +512,8 @@ class EconomyModule(private val context: ObsidianContext) : ObsidianModule {
             totalPages = totalPages,
             onPrev = { openBaltopGui(player, top, page - 1) },
             onNext = { openBaltopGui(player, top, page + 1) },
+            showClose = true,
+            closeSlot = 53,
         )
         window.open(player)
     }
@@ -583,7 +594,7 @@ class EconomyModule(private val context: ObsidianContext) : ObsidianModule {
                     context.locale.send(player, "economy.nothing-to-sell")
                     return@executes 0
                 }
-                val unit = worthService.getSellPrice(item.type)
+                val unit = worthService.getItemSellPrice(item)
                 if (unit == null) {
                     context.locale.send(player, "economy.worth-none", "item" to item.type.name)
                     return@executes 0
@@ -696,7 +707,7 @@ class EconomyModule(private val context: ObsidianContext) : ObsidianModule {
             for (slot in 0 until 45) {
                 val stack = window.inventory.getItem(slot) ?: continue
                 if (stack.type.isAir) continue
-                val unit = worthService.getSellPrice(stack.type) ?: continue
+                val unit = worthService.getItemSellPrice(stack) ?: continue
                 count += stack.amount
                 total += unit * stack.amount
             }
@@ -725,7 +736,7 @@ class EconomyModule(private val context: ObsidianContext) : ObsidianModule {
                 for (slot in 0 until 45) {
                     val stack = window.inventory.getItem(slot) ?: continue
                     if (stack.type.isAir) continue
-                    val unit = worthService.getSellPrice(stack.type)
+                    val unit = worthService.getItemSellPrice(stack)
                     if (unit != null) {
                         soldCount += stack.amount
                         earned += unit * stack.amount

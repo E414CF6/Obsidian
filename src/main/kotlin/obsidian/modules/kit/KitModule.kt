@@ -11,7 +11,6 @@ import obsidian.core.ObsidianContext
 import obsidian.core.command.CommandHelper
 import obsidian.core.module.ObsidianModule
 import obsidian.core.text.DurationParser
-import obsidian.core.text.TextFormatter
 import obsidian.modules.economy.EconomyService
 import org.bukkit.entity.Player
 import org.bukkit.event.Listener
@@ -75,7 +74,7 @@ class KitModule(private val context: ObsidianContext) : ObsidianModule {
                         player,
                         "kit.cooldown",
                         "kit" to kit.name,
-                        "time" to TextFormatter.formatDuration(res.remainingMillis),
+                        "time" to context.locale.formatDuration(res.remainingMillis),
                     )
 
                     is KitService.ClaimResult.InsufficientFunds -> context.locale.send(
@@ -83,6 +82,12 @@ class KitModule(private val context: ObsidianContext) : ObsidianModule {
                         "kit.insufficient-funds",
                         "kit" to kit.name,
                         "cost" to (eco?.formatMoney(res.cost) ?: res.cost.toString()),
+                    )
+
+                    KitService.ClaimResult.CorruptedItems -> context.locale.send(
+                        player,
+                        "utility.invalid-item",
+                        "item" to kit.name,
                     )
                 }
                 Command.SINGLE_SUCCESS
@@ -102,6 +107,9 @@ class KitModule(private val context: ObsidianContext) : ObsidianModule {
                 val target = resolver.resolve(ctx.source).firstOrNull() ?: return@executes 0
                 kitService.claimKit(target, kit, bypassChecks = true)
                 context.locale.send(target, "kit.given", "kit" to kit.name)
+                if (sender != target) {
+                    context.locale.send(sender, "kit.given", "kit" to kit.name)
+                }
                 Command.SINGLE_SUCCESS
             })).build()
 
@@ -152,9 +160,16 @@ class KitModule(private val context: ObsidianContext) : ObsidianModule {
                                 return@executes 0
                             }
                             val rawDur = StringArgumentType.getString(ctx, "duration")
-                            val seconds =
-                                if (rawDur == "0") 0L else (DurationParser.parseMillis(rawDur)?.div(1000L)
-                                    ?: 0L)
+                            val seconds = if (rawDur == "0") {
+                                0L
+                            } else {
+                                val parsedMillis = DurationParser.parseMillis(rawDur)
+                                if (parsedMillis == null) {
+                                    context.locale.send(sender, "general.invalid-duration", "input" to rawDur)
+                                    return@executes 0
+                                }
+                                parsedMillis / 1000L
+                            }
                             kit.cooldownSeconds = seconds
                             kitService.saveKit(kit)
                             context.locale.send(
@@ -209,11 +224,13 @@ class KitModule(private val context: ObsidianContext) : ObsidianModule {
                             return@executes 0
                         }
                         val hand = player.inventory.itemInMainHand
-                        if (!hand.type.isAir) {
-                            kit.iconMaterial = hand.type
-                            kitService.saveKit(kit)
-                            context.locale.send(player, "kit.updated", "kit" to kit.name, "field" to "icon")
+                        if (hand.type.isAir) {
+                            context.locale.send(player, "utility.hold-item")
+                            return@executes 0
                         }
+                        kit.iconMaterial = hand.type
+                        kitService.saveKit(kit)
+                        context.locale.send(player, "kit.updated", "kit" to kit.name, "field" to "icon")
                         Command.SINGLE_SUCCESS
                     })
             ).build()
