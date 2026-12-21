@@ -56,8 +56,8 @@ class VaultEconomyHook(
         withdrawPlayer(Bukkit.getOfflinePlayer(playerName), amount)
 
     override fun withdrawPlayer(player: OfflinePlayer, amount: Double): EconomyResponse {
-        if (amount < 0) return EconomyResponse(
-            0.0, getBalance(player), EconomyResponse.ResponseType.FAILURE, "Cannot withdraw negative amount"
+        if (!amount.isFinite() || amount < 0.0) return EconomyResponse(
+            0.0, getBalance(player), EconomyResponse.ResponseType.FAILURE, "Invalid withdraw amount"
         )
         val ok = economyService.withdraw(player.uniqueId, amount, player.name)
         val bal = economyService.getBalance(player.uniqueId)
@@ -78,8 +78,8 @@ class VaultEconomyHook(
         depositPlayer(Bukkit.getOfflinePlayer(playerName), amount)
 
     override fun depositPlayer(player: OfflinePlayer, amount: Double): EconomyResponse {
-        if (amount < 0) return EconomyResponse(
-            0.0, getBalance(player), EconomyResponse.ResponseType.FAILURE, "Cannot deposit negative amount"
+        if (!amount.isFinite() || amount < 0.0) return EconomyResponse(
+            0.0, getBalance(player), EconomyResponse.ResponseType.FAILURE, "Invalid deposit amount"
         )
         val ok = economyService.deposit(player.uniqueId, amount, player.name)
         val bal = economyService.getBalance(player.uniqueId)

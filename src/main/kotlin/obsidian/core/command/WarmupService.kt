@@ -4,7 +4,6 @@ import io.papermc.paper.threadedregions.scheduler.ScheduledTask
 import obsidian.core.config.ObsidianConfig
 import obsidian.core.locale.LocaleService
 import obsidian.core.scheduler.ObsidianScheduler
-import obsidian.core.text.TextFormatter
 import obsidian.core.ui.ActionBarPriority
 import obsidian.core.ui.ActionBarService
 import org.bukkit.Location
@@ -61,7 +60,10 @@ class WarmupService(
     fun getWarmupSeconds(player: Player, commandKey: String): Int {
         if (!enabled) return 0
         val key = commandKey.lowercase()
-        if (player.hasPermission("obsidian.warmup.bypass.$key") || player.hasPermission("obsidian.warmup.bypass.*")) {
+        if (player.hasPermission("obsidian.admin") ||
+            player.hasPermission("obsidian.warmup.bypass.$key") ||
+            player.hasPermission("obsidian.warmup.bypass.*")
+        ) {
             return 0
         }
         return configuredSeconds[key] ?: 0
@@ -78,7 +80,7 @@ class WarmupService(
         }
 
         cancel(player.uniqueId, notify = false)
-        locale.send(player, "general.warmup-started", "time" to TextFormatter.formatDuration(seconds * 1000L))
+        locale.send(player, "general.warmup-started", "time" to locale.formatDuration(seconds * 1000L))
 
         val startLoc = player.location.clone()
         var remaining = seconds

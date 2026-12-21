@@ -22,7 +22,7 @@ class BossBarService(private val context: ObsidianContext? = null) : Listener {
     data class ManagedPlayerBar(
         val id: String,
         val bar: BossBar,
-        val createdAtMillis: Long,
+        var createdAtMillis: Long,
         var expiresAtMillis: Long?,
         var countDown: Boolean,
     )
@@ -192,6 +192,7 @@ class BossBarService(private val context: ObsidianContext? = null) : Listener {
             existing.bar.progress(progress)
             existing.bar.color(color)
             existing.bar.overlay(overlay)
+            existing.createdAtMillis = now
             existing.expiresAtMillis = expiresAtMillis
             existing.countDown = countDown
             if (player.isOnline) player.showBossBar(existing.bar)
@@ -221,7 +222,7 @@ class BossBarService(private val context: ObsidianContext? = null) : Listener {
                 val rem = exp - nowMillis
                 if (rem <= 0L) {
                     map.remove(barId)
-                    player.hideBossBar(entry.bar)
+                    hideBarOnEntityThread(player, entry.bar)
                 } else {
                     val ratio = (rem / total).coerceIn(0f, 1f)
                     entry.bar.progress(if (entry.countDown) ratio else (1.0f - ratio).coerceIn(0f, 1f))
@@ -237,7 +238,7 @@ class BossBarService(private val context: ObsidianContext? = null) : Listener {
             if (global.remainingSeconds <= 0) {
                 globalBars.remove(id)
                 for (p in onlinePlayers()) {
-                    p.hideBossBar(global.bar)
+                    hideBarOnEntityThread(p, global.bar)
                 }
                 global.onComplete?.let { callback ->
                     val ctx = context
@@ -252,6 +253,19 @@ class BossBarService(private val context: ObsidianContext? = null) : Listener {
                     )
                 )
             }
+        }
+    }
+
+    private fun hideBarOnEntityThread(player: Player, bar: BossBar) {
+        val ctx = context
+        if (ctx != null) {
+            ctx.scheduler.runForEntity(player) {
+                if (player.isOnline) {
+                    player.hideBossBar(bar)
+                }
+            }
+        } else {
+            player.hideBossBar(bar)
         }
     }
 

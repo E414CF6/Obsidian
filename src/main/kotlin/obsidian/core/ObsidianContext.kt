@@ -51,7 +51,7 @@ class ObsidianContext(val plugin: JavaPlugin) {
 
     val actionBar = ActionBarService(this)
     val bossBar = BossBarService(this)
-    val users = UserService(userRepository, scheduler, config)
+    val users = UserService(userRepository, scheduler, config, plugin.logger)
     val playerOptions = PlayerOptionsService(this)
     val cooldowns = CooldownService(config)
     val warmups = WarmupService(config, locale, scheduler, actionBar)

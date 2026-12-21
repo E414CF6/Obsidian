@@ -104,6 +104,9 @@ object SpecializedCommandExecutor {
             if (cdKey.isNotEmpty() && sec > 0.0) {
                 val scopeKey = "${targetPlayer?.uniqueId ?: "global"}:$cdKey"
                 val now = System.currentTimeMillis()
+                if (lineCooldowns.size > LINE_COOLDOWN_PRUNE_THRESHOLD) {
+                    pruneExpiredCooldowns(lineCooldowns, now)
+                }
                 val readyAt = lineCooldowns[scopeKey] ?: 0L
                 if (now < readyAt) return
                 lineCooldowns[scopeKey] = now + (sec * 1000.0).toLong()
@@ -418,6 +421,20 @@ object SpecializedCommandExecutor {
                 .replace("{online}", Bukkit.getOnlinePlayers().size.toString())
                 .replace("{max_players}", Bukkit.getMaxPlayers().toString())
         }
+    }
+
+    private const val LINE_COOLDOWN_PRUNE_THRESHOLD = 128
+
+    internal fun pruneExpiredCooldowns(map: MutableMap<String, Long>, nowMillis: Long): Int {
+        var removed = 0
+        val iter = map.entries.iterator()
+        while (iter.hasNext()) {
+            if (nowMillis >= iter.next().value) {
+                iter.remove()
+                removed++
+            }
+        }
+        return removed
     }
 
     private fun parseSimpleLocation(raw: String): Location? {

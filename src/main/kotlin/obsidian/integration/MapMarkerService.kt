@@ -8,6 +8,7 @@ import obsidian.modules.teleport.SpawnService
 import obsidian.modules.visual.PortalService
 import org.bukkit.Bukkit
 import java.util.*
+import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Consumer
 
 /**
@@ -39,6 +40,8 @@ class MapMarkerService(private val context: ObsidianContext) {
     @Volatile
     var showPortals: Boolean = true
         private set
+
+    private val publishedBlueMapWorlds = ConcurrentHashMap.newKeySet<String>()
 
     data class MarkerEntry(
         val id: String,
@@ -141,6 +144,25 @@ class MapMarkerService(private val context: ObsidianContext) {
             val grouped = entries.groupBy { it.location.world }
             val getWorldMethod = api.javaClass.getMethod("getWorld", String::class.java)
 
+            // Clear stale marker sets for worlds that no longer have any markers
+            val staleWorlds = publishedBlueMapWorlds.filter { it !in grouped.keys }
+            for (worldName in staleWorlds) {
+                val worldOpt = getWorldMethod.invoke(api, worldName) as? Optional<*>
+                if (worldOpt != null && worldOpt.isPresent) {
+                    val blueWorld = worldOpt.get()
+                    val maps = blueWorld.javaClass.getMethod("getMaps").invoke(blueWorld) as? Collection<*>
+                    maps?.forEach { blueMap ->
+                        if (blueMap != null) {
+                            @Suppress("UNCHECKED_CAST")
+                            val setMap = blueMap.javaClass.getMethod("getMarkerSets").invoke(blueMap)
+                                    as? MutableMap<String, Any>
+                            setMap?.remove("obsidian_markers")
+                        }
+                    }
+                }
+                publishedBlueMapWorlds.remove(worldName)
+            }
+
             for ((worldName, worldEntries) in grouped) {
                 val worldOpt = getWorldMethod.invoke(api, worldName) as? Optional<*> ?: continue
                 if (worldOpt.isEmpty) continue
@@ -175,6 +197,7 @@ class MapMarkerService(private val context: ObsidianContext) {
                     }
                     setMap["obsidian_markers"] = markerSet
                 }
+                publishedBlueMapWorlds.add(worldName)
             }
         }.onFailure { err ->
             context.plugin.logger.fine("BlueMap marker sync skipped: ${err.message}")

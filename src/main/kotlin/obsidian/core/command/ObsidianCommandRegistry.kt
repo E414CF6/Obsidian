@@ -23,11 +23,12 @@ data class RegisteredSubcommand(
     val node: LiteralCommandNode<CommandSourceStack>,
     val description: String,
     val aliases: List<String>,
+    val moduleId: String? = null,
 )
 
 /**
  * Central registry holding all Obsidian module commands under `/obsidian` instead of registering
- * them directly as standalone root commands (CMI-style architecture).
+ * them directly as standalone root commands.
  */
 class ObsidianCommandRegistry {
 
@@ -46,6 +47,7 @@ class ObsidianCommandRegistry {
         node: LiteralCommandNode<CommandSourceStack>,
         description: String,
         aliases: Collection<String>,
+        moduleId: String? = null,
     ) {
         val key = node.literal.lowercase(Locale.ROOT)
         val cleanAliases = aliases.map { it.trim().lowercase(Locale.ROOT) }
@@ -56,6 +58,7 @@ class ObsidianCommandRegistry {
             node = node,
             description = description,
             aliases = cleanAliases,
+            moduleId = moduleId,
         )
     }
 
@@ -145,6 +148,8 @@ class ObsidianCommandRegistrar(
     private val registry: ObsidianCommandRegistry,
 ) : Commands {
 
+    var currentModuleId: String? = null
+
     override fun getDispatcher(): CommandDispatcher<CommandSourceStack> = delegate.dispatcher
 
     override fun register(
@@ -152,7 +157,7 @@ class ObsidianCommandRegistrar(
         description: String?,
         aliases: Collection<String>,
     ): Set<String> {
-        registry.registerSubcommand(node, description.orEmpty(), aliases)
+        registry.registerSubcommand(node, description.orEmpty(), aliases, moduleId = currentModuleId)
         return setOf(node.literal)
     }
 
@@ -162,7 +167,7 @@ class ObsidianCommandRegistrar(
         description: String?,
         aliases: Collection<String>,
     ): Set<String> {
-        registry.registerSubcommand(node, description.orEmpty(), aliases)
+        registry.registerSubcommand(node, description.orEmpty(), aliases, moduleId = currentModuleId)
         return setOf(node.literal)
     }
 
@@ -173,7 +178,7 @@ class ObsidianCommandRegistrar(
         aliases: Collection<String>,
         flags: Set<CommandRegistrationFlag>,
     ): Set<String> {
-        registry.registerSubcommand(node, description.orEmpty(), aliases)
+        registry.registerSubcommand(node, description.orEmpty(), aliases, moduleId = currentModuleId)
         return setOf(node.literal)
     }
 
@@ -183,7 +188,12 @@ class ObsidianCommandRegistrar(
         aliases: Collection<String>,
         basicCommand: BasicCommand,
     ): Set<String> {
-        registry.registerSubcommand(wrapBasicCommand(label, basicCommand), description.orEmpty(), aliases)
+        registry.registerSubcommand(
+            wrapBasicCommand(label, basicCommand),
+            description.orEmpty(),
+            aliases,
+            moduleId = currentModuleId,
+        )
         return setOf(label)
     }
 
@@ -194,7 +204,12 @@ class ObsidianCommandRegistrar(
         aliases: Collection<String>,
         basicCommand: BasicCommand,
     ): Set<String> {
-        registry.registerSubcommand(wrapBasicCommand(label, basicCommand), description.orEmpty(), aliases)
+        registry.registerSubcommand(
+            wrapBasicCommand(label, basicCommand),
+            description.orEmpty(),
+            aliases,
+            moduleId = currentModuleId,
+        )
         return setOf(label)
     }
 

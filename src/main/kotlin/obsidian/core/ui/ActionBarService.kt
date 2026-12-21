@@ -10,6 +10,7 @@ import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.persistence.PersistentDataType
 import java.util.*
@@ -77,13 +78,30 @@ class ActionBarService(private val context: ObsidianContext? = null) : Listener 
     )
 
     private val playerStates = ConcurrentHashMap<UUID, ConcurrentHashMap<String, StateEntry>>()
+    private val hudEnabledCache = ConcurrentHashMap<UUID, Boolean>()
     private var tickTask: ScheduledTask? = null
 
     fun start() {
         val ctx = context ?: return
         stop()
+        for (player in Bukkit.getOnlinePlayers().toList()) {
+            refreshHudCache(player)
+        }
         tickTask = ctx.scheduler.runAsyncTimer(1L, 1L) {
             tickAll()
+        }
+    }
+
+    fun setHudEnabledCache(uuid: UUID, enabled: Boolean) {
+        hudEnabledCache[uuid] = enabled
+    }
+
+    fun refreshHudCache(player: Player) {
+        val ctx = context ?: return
+        ctx.scheduler.runForEntity(player) {
+            if (player.isOnline) {
+                hudEnabledCache[player.uniqueId] = UiPreferences.isActionBarHudEnabled(ctx, player)
+            }
         }
     }
 
@@ -192,10 +210,16 @@ class ActionBarService(private val context: ObsidianContext? = null) : Listener 
     private fun dispatchNow(player: Player) {
         val ctx = context ?: return
         if (!player.isOnline) return
-        val hudEnabled = ctx.config.uiActionBarHud && UiPreferences.isActionBarHudEnabled(ctx, player)
+        val hudFlag = hudEnabledCache[player.uniqueId] ?: true
+        val hudEnabled = ctx.config.uiActionBarHud && hudFlag
         val entry = resolveActiveEntry(player.uniqueId, includeLowPriorityHud = hudEnabled) ?: return
         ctx.scheduler.runForEntity(player) {
             if (player.isOnline) {
+                val liveHud = UiPreferences.isActionBarHudEnabled(ctx, player)
+                hudEnabledCache[player.uniqueId] = liveHud
+                if (!liveHud && entry.priority.weight < ActionBarPriority.COMBAT.weight) {
+                    return@runForEntity
+                }
                 player.sendActionBar(entry.component)
             }
         }
@@ -209,9 +233,10 @@ class ActionBarService(private val context: ObsidianContext? = null) : Listener 
             val player = Bukkit.getPlayer(uuid)
             if (player == null || !player.isOnline) {
                 playerStates.remove(uuid)
+                hudEnabledCache.remove(uuid)
                 continue
             }
-            val hudEnabled = ctx.config.uiActionBarHud && UiPreferences.isActionBarHudEnabled(ctx, player)
+            val hudEnabled = ctx.config.uiActionBarHud && (hudEnabledCache[uuid] ?: true)
             val entry = resolveActiveEntry(uuid, now, includeLowPriorityHud = hudEnabled) ?: continue
             ctx.scheduler.runForEntity(player) {
                 if (player.isOnline) {
@@ -222,8 +247,14 @@ class ActionBarService(private val context: ObsidianContext? = null) : Listener 
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
+    fun onJoin(event: PlayerJoinEvent) {
+        refreshHudCache(event.player)
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
     fun onQuit(event: PlayerQuitEvent) {
         playerStates.remove(event.player.uniqueId)
+        hudEnabledCache.remove(event.player.uniqueId)
     }
 
     companion object {

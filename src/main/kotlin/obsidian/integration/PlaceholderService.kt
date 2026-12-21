@@ -26,7 +26,7 @@ import java.util.concurrent.ThreadLocalRandom
 import java.util.regex.Pattern
 
 /**
- * Resolves Obsidian built-in placeholders (`{...}` / `%obsidian_*%`) with full CMI parity
+ * Resolves Obsidian built-in placeholders (`{...}` / `%obsidian_*%`)
  * and delegates external `%...%` placeholders to PlaceholderAPI when installed.
  */
 class PlaceholderService(private val context: ObsidianContext) {
@@ -275,7 +275,10 @@ class PlaceholderService(private val context: ObsidianContext) {
 
             "user_charges_left" -> if (uuid != null && spawner != null) spawner.getCharges(uuid).toString() else "0"
             "user_charges_max" -> spawner?.maxCharges?.toString() ?: "0"
-            "user_charges_time", "user_charges_cooldown" -> "0s"
+            "user_charges_time", "user_charges_cooldown" -> if (uuid != null && spawner != null) {
+                "${spawner.getCooldownRemainingSeconds(uuid)}s"
+            } else "0s"
+
             "user_servername", "user_bungeeserver" -> Bukkit.getServer().name
 
             // GeoIP (opt-in disabled by default)

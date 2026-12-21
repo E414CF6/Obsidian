@@ -98,4 +98,33 @@ class LocaleService(
         val map = placeholders.associate { it.first to (it.second?.toString() ?: "") }
         audience.sendActionBar(component(key, map))
     }
+
+    fun formatDuration(millis: Long): String = formatDuration(
+        millis = millis,
+        hourUnit = raw("general.duration-hour-unit"),
+        minuteUnit = raw("general.duration-minute-unit"),
+        secondUnit = raw("general.duration-second-unit"),
+        zeroText = raw("general.duration-zero"),
+    )
+
+    companion object {
+        fun formatDuration(
+            millis: Long,
+            hourUnit: String,
+            minuteUnit: String,
+            secondUnit: String,
+            zeroText: String,
+        ): String {
+            val totalSeconds = (millis.coerceAtLeast(0L) + 999L) / 1000L
+            if (totalSeconds <= 0L) return zeroText
+            val hours = totalSeconds / 3600L
+            val minutes = (totalSeconds % 3600L) / 60L
+            val seconds = totalSeconds % 60L
+            return buildString {
+                if (hours > 0) append("$hours$hourUnit ")
+                if (minutes > 0) append("$minutes$minuteUnit ")
+                if (seconds > 0 || isEmpty()) append("$seconds$secondUnit")
+            }.trim()
+        }
+    }
 }

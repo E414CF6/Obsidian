@@ -43,7 +43,10 @@ class CooldownService(private val config: ObsidianConfig) {
     ): Long {
         if (!enabled || sender !is Player) return 0L
         val key = commandKey.lowercase()
-        if (sender.hasPermission("obsidian.cooldown.bypass.$key") || sender.hasPermission("obsidian.cooldown.bypass.*")) {
+        if (sender.hasPermission("obsidian.admin") ||
+            sender.hasPermission("obsidian.cooldown.bypass.$key") ||
+            sender.hasPermission("obsidian.cooldown.bypass.*")
+        ) {
             return 0L
         }
         val seconds = configuredSeconds[key] ?: return 0L
@@ -58,10 +61,38 @@ class CooldownService(private val config: ObsidianConfig) {
         if (!enabled || sender !is Player) return
         val key = commandKey.lowercase()
         if (!configuredSeconds.containsKey(key)) return
+        if (lastUsedMillis.size > PRUNE_THRESHOLD) {
+            pruneExpired(nowMillis)
+        }
         lastUsedMillis.computeIfAbsent(sender.uniqueId) { ConcurrentHashMap() }[key] = nowMillis
+    }
+
+    fun pruneExpired(nowMillis: Long = System.currentTimeMillis()): Int {
+        var removed = 0
+        val iter = lastUsedMillis.entries.iterator()
+        while (iter.hasNext()) {
+            val (uuid, map) = iter.next()
+            val inner = map.entries.iterator()
+            while (inner.hasNext()) {
+                val (key, usedAt) = inner.next()
+                val req = (configuredSeconds[key] ?: 0) * 1000L
+                if (req <= 0L || nowMillis - usedAt >= req) {
+                    inner.remove()
+                    removed++
+                }
+            }
+            if (map.isEmpty()) {
+                lastUsedMillis.remove(uuid, map)
+            }
+        }
+        return removed
     }
 
     fun clear(uuid: UUID) {
         lastUsedMillis.remove(uuid)
+    }
+
+    companion object {
+        private const val PRUNE_THRESHOLD = 128
     }
 }

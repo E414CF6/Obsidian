@@ -20,7 +20,7 @@ import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * CMI-style command alias manager (`Settings/Alias.yml` + `CustomAlias` equivalent).
+ * Dynamic command alias manager supporting default standalone aliases and custom aliases.
  *
  * Instead of registering 180+ standalone commands directly in `plugin.yml` / Brigadier,
  * all Obsidian module commands are anchored under `/obsidian` (`/obs`), while standalone
@@ -94,7 +94,7 @@ class CommandAliasService(private val context: ObsidianContext) : Listener {
     fun setCustomAlias(name: String, commands: List<String>) {
         val cleanName = name.trim().lowercase(Locale.ROOT).removePrefix("/")
         if (cleanName.isEmpty()) return
-        // Prevent direct self-recursion just like CMI's AliasManager.addCustom
+        // Prevent direct self-recursion
         if (commands.any { it.trim().removePrefix("/").equals(cleanName, ignoreCase = true) }) {
             context.plugin.logger.warning("Ignored recursive custom alias '/$cleanName'.")
             return
@@ -136,7 +136,7 @@ class CommandAliasService(private val context: ObsidianContext) : Listener {
 
         yaml.options().setHeader(
             listOf(
-                "Obsidian Command Alias Configuration (CMI-style)",
+                "Obsidian Command Alias Configuration",
                 "All Obsidian commands are registered under /obsidian (<subcommand>) (alias /obs).",
                 "Standalone commands below (e.g. /home, /tp, /bal) are registered dynamically as aliases.",
                 "Set 'enabled: false' for any alias to disable its standalone command and avoid plugin conflicts.",
@@ -289,7 +289,7 @@ class CommandAliasService(private val context: ObsidianContext) : Listener {
 
     private fun createDefaultCustomAliases() {
         val defaults = linkedMapOf(
-            "discord" to listOf("msg: <blue><bold>Discord:</bold></blue> <aqua>https://discord.gg/example</aqua>"),
+            "discord" to listOf("msg: <gray>aliases.yml에서 서버 디스코드 링크를 설정하세요.</gray>"),
             "rules" to listOf("player: ctext rules"),
         )
         val yaml = YamlConfiguration()
@@ -395,11 +395,11 @@ class CommandAliasService(private val context: ObsidianContext) : Listener {
         runCatching {
             syncCommandsMethod?.invoke(Bukkit.getServer())
         }
-        if (Bukkit.isPrimaryThread()) {
-            Bukkit.getOnlinePlayers().forEach { it.updateCommands() }
-        } else {
-            context.scheduler.runGlobal {
-                Bukkit.getOnlinePlayers().forEach { it.updateCommands() }
+        for (player in Bukkit.getOnlinePlayers().toList()) {
+            context.scheduler.runForEntity(player) {
+                if (player.isOnline) {
+                    player.updateCommands()
+                }
             }
         }
     }
@@ -449,7 +449,7 @@ class CommandAliasService(private val context: ObsidianContext) : Listener {
                 val cmdLine = expanded.first().removePrefix("/").trim()
                 if (cmdLine.isEmpty()) true else Bukkit.dispatchCommand(sender, cmdLine)
             } else {
-                val remainder = rawCommand.removePrefix(entry.alias).trim()
+                val remainder = stripAliasPrefix(rawCommand, entry.alias)
                 SpecializedCommandExecutor.executeAll(
                     context,
                     expanded,
@@ -562,7 +562,7 @@ class CommandAliasService(private val context: ObsidianContext) : Listener {
             }
         } else {
             event.isCancelled = true
-            val remainder = raw.removePrefix(entry.alias).trim()
+            val remainder = stripAliasPrefix(raw, entry.alias)
             SpecializedCommandExecutor.executeAll(
                 context,
                 expanded,
@@ -595,7 +595,7 @@ class CommandAliasService(private val context: ObsidianContext) : Listener {
             }
         } else {
             event.isCancelled = true
-            val remainder = raw.removePrefix(entry.alias).trim()
+            val remainder = stripAliasPrefix(raw, entry.alias)
             SpecializedCommandExecutor.executeAll(
                 context,
                 expanded,
@@ -628,7 +628,7 @@ class CommandAliasService(private val context: ObsidianContext) : Listener {
             }
         } else {
             event.isCancelled = true
-            val remainder = raw.removePrefix(entry.alias).trim()
+            val remainder = stripAliasPrefix(raw, entry.alias)
             SpecializedCommandExecutor.executeAll(
                 context,
                 expanded,
@@ -643,7 +643,7 @@ class CommandAliasService(private val context: ObsidianContext) : Listener {
         val rawBuffer = event.buffer.removePrefix("/")
         if (rawBuffer.isBlank()) return
 
-        // Suggest multi-word custom alias segments (modeled after CMI's AliasTabCompListener)
+        // Suggest multi-word custom alias segments
         val parts = rawBuffer.split(' ')
         val tokenIndex = parts.size - 1
         val currentPrefix = parts.lastOrNull().orEmpty()
@@ -702,5 +702,16 @@ class CommandAliasService(private val context: ObsidianContext) : Listener {
 
     companion object {
         private const val MAX_ALIAS_DISPATCH_DEPTH = 4
+
+        internal fun stripAliasPrefix(rawCommand: String, alias: String): String {
+            val cleanAlias = alias.trim().let { if (it.endsWith("?")) it.removeSuffix("?").trim() else it }
+            val trimmed = rawCommand.trim()
+            if (cleanAlias.isEmpty()) return trimmed
+            return if (trimmed.startsWith(cleanAlias, ignoreCase = true)) {
+                trimmed.substring(cleanAlias.length).trim()
+            } else {
+                trimmed
+            }
+        }
     }
 }

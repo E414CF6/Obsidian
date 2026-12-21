@@ -23,6 +23,9 @@ class DiscordWebhookService(private val context: ObsidianContext) {
     var username: String = "Obsidian"
         private set
 
+    @Volatile
+    private var parsedUri: URI? = null
+
     init {
         reload()
     }
@@ -31,16 +34,22 @@ class DiscordWebhookService(private val context: ObsidianContext) {
         val raw = context.config.raw
         webhookUrl = raw.getString("discord.webhook-url", "")?.trim() ?: ""
         username = raw.getString("discord.username", "Obsidian") ?: "Obsidian"
+        parsedUri = parseWebhookUri(webhookUrl) { msg ->
+            context.plugin.logger.warning(msg)
+        }
     }
 
-    fun isConfigured(): Boolean =
-        webhookUrl.startsWith("https://", ignoreCase = true) || webhookUrl.startsWith("http://", ignoreCase = true)
+    fun isConfigured(): Boolean = parsedUri != null
 
     fun sendEmbedAsync(title: String, description: String, colorRgb: Int = 0x7C3AED) {
-        if (!isConfigured()) return
+        val uri = parsedUri ?: return
         val payload = buildEmbedJson(username, title, description, colorRgb)
-        val request = HttpRequest.newBuilder().uri(URI.create(webhookUrl)).timeout(Duration.ofSeconds(8))
-            .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(payload)).build()
+        val request = runCatching {
+            HttpRequest.newBuilder().uri(uri).timeout(Duration.ofSeconds(8))
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(payload)).build()
+        }.onFailure { err ->
+            context.plugin.logger.warning("Discord webhook request build failed: ${err.message}")
+        }.getOrNull() ?: return
 
         client.sendAsync(request, HttpResponse.BodyHandlers.discarding()).exceptionally { err ->
             context.plugin.logger.warning("Discord webhook failed: ${err.message}")
@@ -49,6 +58,21 @@ class DiscordWebhookService(private val context: ObsidianContext) {
     }
 
     companion object {
+        internal fun parseWebhookUri(rawUrl: String, onError: ((String) -> Unit)? = null): URI? {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isEmpty()) return null
+            if (!trimmed.startsWith("https://", ignoreCase = true) &&
+                !trimmed.startsWith("http://", ignoreCase = true)
+            ) {
+                return null
+            }
+            return runCatching { URI.create(trimmed) }
+                .onFailure { err ->
+                    onError?.invoke("Invalid Discord webhook URL '$trimmed': ${err.message}")
+                }
+                .getOrNull()
+        }
+
         internal fun buildEmbedJson(
             botUsername: String,
             title: String,

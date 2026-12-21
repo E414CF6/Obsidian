@@ -102,7 +102,7 @@ class ObsidianPlugin : JavaPlugin() {
         }
 
         // Register only the /obsidian (/obs) root command directly; all module commands are attached
-        // as /obsidian <subcommand> and exposed as standalone aliases via CommandAliasService (CMI-style).
+        // as /obsidian <subcommand> and exposed as standalone aliases via CommandAliasService.
         lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
             val registrar = event.registrar()
             ctx.commandRegistry.clear()

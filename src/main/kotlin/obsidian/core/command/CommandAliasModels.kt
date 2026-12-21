@@ -4,7 +4,7 @@ import java.util.*
 import java.util.regex.Pattern
 
 /**
- * Classification of an alias managed by [CommandAliasService], modeled after CMI's `CommandAliasType`.
+ * Classification of an alias managed by [CommandAliasService].
  */
 enum class CommandAliasType {
     /** Primary standalone alias for an Obsidian subcommand (e.g. `/home` -> `/obsidian home $1-`). */
@@ -66,7 +66,7 @@ data class CommandAliasEntry(
 }
 
 /**
- * CMI-style alias lookup and positional variable (`$1`, `$1-`, `{args}`, `{player}`) expansion.
+ * Alias lookup and positional variable (`$1`, `$1-`, `{args}`, `{player}`) expansion.
  */
 object AliasMatcher {
 

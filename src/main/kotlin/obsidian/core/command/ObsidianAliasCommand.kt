@@ -7,7 +7,7 @@ import java.util.*
 
 /**
  * Dynamic [BukkitCommand] proxy registered into `CommandMap` for each enabled alias in
- * `command-aliases.yml` / `aliases.yml` (modeled after CMI's `CommandReg.ReflectCommand`).
+ * `command-aliases.yml` / `aliases.yml`.
  */
 class ObsidianAliasCommand(
     aliasName: String,

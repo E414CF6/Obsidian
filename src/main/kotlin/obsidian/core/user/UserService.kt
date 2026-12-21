@@ -6,6 +6,7 @@ import obsidian.core.config.ObsidianConfig
 import obsidian.core.database.StoredLocation
 import obsidian.core.database.UserRepository
 import obsidian.core.scheduler.ObsidianScheduler
+import org.bukkit.Bukkit
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -14,6 +15,7 @@ import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
+import java.util.logging.Logger
 
 /**
  * Core persisted identity and shared player state.
@@ -32,8 +34,26 @@ data class UserProfile(
     @Volatile
     var dirty: Boolean = false
 
+    @Volatile
+    var revision: Long = 0L
+        private set
+
     fun markDirty() {
-        dirty = true
+        synchronized(this) {
+            revision += 1L
+            dirty = true
+        }
+    }
+
+    fun clearDirtyIfUnchanged(expectedRevision: Long): Boolean {
+        synchronized(this) {
+            return if (revision == expectedRevision) {
+                dirty = false
+                true
+            } else {
+                false
+            }
+        }
     }
 }
 
@@ -44,6 +64,7 @@ class UserService(
     private val repository: UserRepository,
     private val scheduler: ObsidianScheduler,
     private val config: ObsidianConfig,
+    private val logger: Logger? = null,
 ) : Listener {
 
     private val byUuid = ConcurrentHashMap<UUID, UserProfile>()
@@ -96,19 +117,37 @@ class UserService(
     }
 
     suspend fun flushDirty(): Int {
-        val dirtyProfiles = byUuid.values.filter { it.dirty }
-        if (dirtyProfiles.isEmpty()) return 0
-        repository.upsertAll(dirtyProfiles)
-        dirtyProfiles.forEach { it.dirty = false }
-        return dirtyProfiles.size
+        val snapshot = byUuid.values
+            .filter { it.dirty }
+            .map { it to it.revision }
+        if (snapshot.isEmpty()) return 0
+        repository.upsertAll(snapshot.map { it.first })
+        for ((profile, expectedRev) in snapshot) {
+            if (profile.clearDirtyIfUnchanged(expectedRev)) {
+                evictIfOfflineAndClean(profile)
+            }
+        }
+        return snapshot.size
     }
 
     fun flushAllBlocking() {
-        val allDirty = byUuid.values.filter { it.dirty }
-        if (allDirty.isEmpty()) return
+        val snapshot = byUuid.values
+            .filter { it.dirty }
+            .map { it to it.revision }
+        if (snapshot.isEmpty()) return
         runBlocking {
-            repository.upsertAll(allDirty)
-            allDirty.forEach { it.dirty = false }
+            repository.upsertAll(snapshot.map { it.first })
+            for ((profile, expectedRev) in snapshot) {
+                profile.clearDirtyIfUnchanged(expectedRev)
+            }
+        }
+    }
+
+    private fun evictIfOfflineAndClean(profile: UserProfile) {
+        if (profile.dirty) return
+        val isOnline = runCatching { Bukkit.getPlayer(profile.uuid)?.isOnline == true }.getOrDefault(false)
+        if (!isOnline && byUuid.remove(profile.uuid, profile)) {
+            uuidByName.remove(profile.username.lowercase(), profile.uuid)
         }
     }
 
@@ -117,12 +156,25 @@ class UserService(
         val player = event.player
         val now = System.currentTimeMillis()
         scheduler.asyncScope.launch {
-            val profile =
-                repository.findByUuid(player.uniqueId) ?: UserProfile(uuid = player.uniqueId, username = player.name)
-            profile.username = player.name
-            profile.lastLogin = now
-            profile.markDirty()
-            byUuid[player.uniqueId] = profile
+            val loaded = runCatching { repository.findByUuid(player.uniqueId) }
+                .onFailure { err ->
+                    logger?.warning("Failed to load profile for ${player.name}: ${err.message}")
+                }
+                .getOrNull()
+            val profile = byUuid.compute(player.uniqueId) { _, current ->
+                if (current != null && current.dirty) {
+                    current.username = player.name
+                    current.lastLogin = now
+                    current.markDirty()
+                    current
+                } else {
+                    (loaded ?: UserProfile(uuid = player.uniqueId, username = player.name)).apply {
+                        username = player.name
+                        lastLogin = now
+                        markDirty()
+                    }
+                }
+            }!!
             uuidByName[player.name.lowercase()] = player.uniqueId
 
             scheduler.runForEntity(player) {
@@ -140,10 +192,17 @@ class UserService(
         profile.lastLogout = System.currentTimeMillis()
         profile.flyMode = player.allowFlight
         profile.markDirty()
+        val expectedRev = profile.revision
         if (config.forceSaveOnLogout) {
             scheduler.asyncScope.launch {
-                repository.upsertAll(listOf(profile))
-                profile.dirty = false
+                runCatching {
+                    repository.upsertAll(listOf(profile))
+                    if (profile.clearDirtyIfUnchanged(expectedRev)) {
+                        evictIfOfflineAndClean(profile)
+                    }
+                }.onFailure { err ->
+                    logger?.warning("Failed to flush profile on quit for ${player.name}: ${err.message}")
+                }
             }
         }
     }

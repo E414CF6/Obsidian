@@ -18,8 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 
 /**
- * Per-player toggleable personal preferences matching CMI's 22 `PlayerOption` entries
- * plus Obsidian HUD/dialog toggles.
+ * Per-player toggleable personal preferences and Obsidian HUD/dialog toggles.
  */
 enum class PlayerOption(
     val key: String,
@@ -69,7 +68,7 @@ enum class PlayerOption(
  */
 class PlayerOptionsService(private val context: ObsidianContext) : Listener {
 
-    private val cache = ConcurrentHashMap<UUID, EnumMap<PlayerOption, Boolean>>()
+    private val cache = ConcurrentHashMap<UUID, ConcurrentHashMap<PlayerOption, Boolean>>()
 
     fun isEnabled(player: Player, option: PlayerOption): Boolean = isEnabled(player.uniqueId, option)
 
@@ -90,7 +89,11 @@ class PlayerOptionsService(private val context: ObsidianContext) : Listener {
 
     fun setOption(player: Player, option: PlayerOption, enabled: Boolean) {
         when (option) {
-            PlayerOption.ACTIONBAR_HUD -> UiPreferences.setActionBarHudEnabled(context, player, enabled)
+            PlayerOption.ACTIONBAR_HUD -> {
+                UiPreferences.setActionBarHudEnabled(context, player, enabled)
+                context.actionBar.setHudEnabledCache(player.uniqueId, enabled)
+            }
+
             PlayerOption.BOSSBAR_TIMERS -> {
                 UiPreferences.setBossBarTimersEnabled(context, player, enabled)
                 if (!enabled) context.bossBar.hideAll(player)
@@ -98,7 +101,7 @@ class PlayerOptionsService(private val context: ObsidianContext) : Listener {
 
             PlayerOption.DIALOG_POPUPS -> UiPreferences.setDialogPopupsEnabled(context, player, enabled)
             else -> {
-                val map = cache.computeIfAbsent(player.uniqueId) { EnumMap(PlayerOption::class.java) }
+                val map = cache.computeIfAbsent(player.uniqueId) { ConcurrentHashMap() }
                 map[option] = enabled
                 persistAsync(player.uniqueId, map)
             }
@@ -121,7 +124,13 @@ class PlayerOptionsService(private val context: ObsidianContext) : Listener {
         val pageSize = 21 // 3 interior rows x 7 cols
         val totalPages = ceil(items.size.toDouble() / pageSize).toInt().coerceAtLeast(1)
         val safePage = page.coerceIn(1, totalPages)
-        val window = MenuWindow(context.locale.component("utility.options-title"), 5)
+        val window = MenuWindow(
+            context.locale.component(
+                "utility.options-title-paged",
+                mapOf("page" to safePage.toString(), "total" to totalPages.toString()),
+            ),
+            5,
+        )
         window.fillBorder(MenuItems.item(Material.GRAY_STAINED_GLASS_PANE, " "))
 
         val start = (safePage - 1) * pageSize
@@ -146,6 +155,7 @@ class PlayerOptionsService(private val context: ObsidianContext) : Listener {
             totalPages = totalPages,
             onPrev = { openOptionsGui(player, safePage - 1) },
             onNext = { openOptionsGui(player, safePage + 1) },
+            showClose = true,
         )
         window.open(player)
     }
@@ -154,24 +164,35 @@ class PlayerOptionsService(private val context: ObsidianContext) : Listener {
     fun onJoin(event: PlayerJoinEvent) {
         val uuid = event.player.uniqueId
         context.scheduler.asyncScope.launch {
-            val raw = runCatching { context.playerOptionsRepository.loadRaw(uuid) }.getOrNull()
-            if (raw != null) {
-                cache[uuid] = deserialize(raw)
-            } else {
-                cache.putIfAbsent(uuid, EnumMap(PlayerOption::class.java))
+            val raw = runCatching { context.playerOptionsRepository.loadRaw(uuid) }
+                .onFailure { err ->
+                    context.plugin.logger.warning("Failed to load player options for $uuid: ${err.message}")
+                }
+                .getOrNull()
+            val isOnline = runCatching { Bukkit.getPlayer(uuid)?.isOnline == true }.getOrDefault(false)
+            if (!isOnline) return@launch
+            val loaded = raw?.let { deserialize(it) } ?: emptyMap()
+            val target = cache.computeIfAbsent(uuid) { ConcurrentHashMap() }
+            for ((opt, value) in loaded) {
+                target.putIfAbsent(opt, value)
             }
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun onQuit(event: PlayerQuitEvent) {
-        cache.remove(event.player.uniqueId)
+        val uuid = event.player.uniqueId
+        cache.remove(uuid)
+        context.cooldowns.clear(uuid)
     }
 
     private fun persistAsync(uuid: UUID, map: Map<PlayerOption, Boolean>) {
         val serialized = serialize(map)
         context.scheduler.asyncScope.launch {
             runCatching { context.playerOptionsRepository.saveRaw(uuid, serialized) }
+                .onFailure { err ->
+                    context.plugin.logger.warning("Failed to save player options for $uuid: ${err.message}")
+                }
         }
     }
 

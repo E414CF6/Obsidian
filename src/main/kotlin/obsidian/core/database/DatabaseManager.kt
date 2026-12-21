@@ -8,6 +8,7 @@ import obsidian.core.config.ObsidianConfig
 import java.io.File
 import java.sql.Connection
 import java.sql.Statement
+import java.util.logging.Logger
 
 enum class DatabaseDialect {
     SQLITE,
@@ -216,8 +217,12 @@ class DatabaseManager(
                         `id` VARCHAR(36) NOT NULL PRIMARY KEY,
                         `target_uuid` VARCHAR(36) NOT NULL,
                         `sender_name` VARCHAR(64) NOT NULL,
+                        `sender_uuid` VARCHAR(36),
                         `item_base64` $longTextType,
                         `message` $longTextType NOT NULL,
+                        `cod_amount` DOUBLE NOT NULL DEFAULT 0,
+                        `money_payload` DOUBLE NOT NULL DEFAULT 0,
+                        `status` VARCHAR(16) NOT NULL DEFAULT 'PENDING',
                         `created_at` BIGINT NOT NULL DEFAULT 0,
                         `expires_at` BIGINT,
                         `claimed_at` BIGINT
@@ -322,6 +327,10 @@ class DatabaseManager(
                     );
                     """.trimIndent()
                 )
+                ensureColumn(st, table("deliveries"), "sender_uuid", "VARCHAR(36)")
+                ensureColumn(st, table("deliveries"), "cod_amount", "DOUBLE NOT NULL DEFAULT 0")
+                ensureColumn(st, table("deliveries"), "money_payload", "DOUBLE NOT NULL DEFAULT 0")
+                ensureColumn(st, table("deliveries"), "status", "VARCHAR(16) NOT NULL DEFAULT 'PENDING'")
                 if (dialect == DatabaseDialect.SQLITE) {
                     st.executeUpdate(
                         "CREATE INDEX IF NOT EXISTS `idx_${tablePrefix}users_name` ON `${table("users")}` (`username`);"
@@ -372,19 +381,29 @@ class DatabaseManager(
                         }
                     }
                 }
+            }.onFailure { err ->
+                LOGGER.warning("Failed to inspect SQLite table '$tableName': ${err.message}")
             }
         } else {
             runCatching {
-                st.executeQuery(
-                    "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_NAME = '$tableName' AND COLUMN_NAME = '$columnName';"
-                ).use { rs ->
-                    if (rs.next()) exists = true
+                st.connection.prepareStatement(
+                    "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?;"
+                ).use { ps ->
+                    ps.setString(1, tableName)
+                    ps.setString(2, columnName)
+                    ps.executeQuery().use { rs ->
+                        if (rs.next()) exists = true
+                    }
                 }
+            }.onFailure { err ->
+                LOGGER.warning("Failed to inspect schema for '$tableName.$columnName': ${err.message}")
             }
         }
         if (!exists) {
             runCatching {
                 st.executeUpdate("ALTER TABLE `$tableName` ADD COLUMN `$columnName` $columnDef;")
+            }.onFailure { err ->
+                LOGGER.warning("Failed to add column '$tableName.$columnName': ${err.message}")
             }
         }
     }
@@ -396,6 +415,28 @@ class DatabaseManager(
     }
 
     companion object {
+        private val LOGGER = Logger.getLogger("Obsidian-DB")
+
+        internal fun resolveJdbcUrl(
+            storageMethod: String,
+            host: String,
+            port: Int,
+            database: String,
+            useSsl: Boolean,
+            mariaDbDriverAvailable: Boolean = isMariaDbDriverPresent(),
+        ): String {
+            val ssl = if (useSsl) "true" else "false"
+            val scheme = if (storageMethod.equals("mariadb", ignoreCase = true) && mariaDbDriverAvailable) {
+                "jdbc:mariadb"
+            } else {
+                "jdbc:mysql"
+            }
+            return "$scheme://$host:$port/$database?useSSL=$ssl&autoReconnect=true&useUnicode=true&characterEncoding=utf8"
+        }
+
+        private fun isMariaDbDriverPresent(): Boolean =
+            runCatching { Class.forName("org.mariadb.jdbc.Driver") }.isSuccess
+
         fun forSqlite(dbFile: File, tablePrefix: String = "obsidian_"): DatabaseManager {
             dbFile.parentFile?.mkdirs()
             val hc = HikariConfig().apply {
@@ -417,10 +458,18 @@ class DatabaseManager(
                 "mysql", "mariadb" -> {
                     val dialect =
                         if (config.storageMethod == "mariadb") DatabaseDialect.MARIADB else DatabaseDialect.MYSQL
-                    val ssl = if (config.mysqlUseSsl) "true" else "false"
+                    val url = resolveJdbcUrl(
+                        storageMethod = config.storageMethod,
+                        host = config.mysqlHost,
+                        port = config.mysqlPort,
+                        database = config.mysqlDatabase,
+                        useSsl = config.mysqlUseSsl,
+                    )
+                    if (dialect == DatabaseDialect.MARIADB && url.startsWith("jdbc:mysql://")) {
+                        LOGGER.info("MariaDB JDBC driver not bundled; using MySQL Connector/J compatibility URL.")
+                    }
                     val hc = HikariConfig().apply {
-                        jdbcUrl =
-                            "jdbc:mysql://${config.mysqlHost}:${config.mysqlPort}/${config.mysqlDatabase}?useSSL=$ssl&autoReconnect=true&useUnicode=true&characterEncoding=utf8"
+                        jdbcUrl = url
                         username = config.mysqlUsername
                         password = config.mysqlPassword
                         maximumPoolSize = config.mysqlPoolSize

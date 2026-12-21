@@ -1,6 +1,7 @@
 package obsidian.core.module
 
 import io.papermc.paper.command.brigadier.Commands
+import obsidian.core.command.ObsidianCommandRegistrar
 import obsidian.core.config.ObsidianConfig
 import org.bukkit.Bukkit
 import org.bukkit.event.HandlerList
@@ -61,10 +62,16 @@ class ModuleRegistry(
     }
 
     fun registerAllCommands(registrar: Commands) {
+        val trackingRegistrar = registrar as? ObsidianCommandRegistrar
         for (module in active.values) {
-            runCatching { module.registerCommands(registrar) }.onFailure { err ->
-                plugin.logger.severe("Failed to register commands for module '${module.id}': ${err.message}")
-                err.printStackTrace()
+            trackingRegistrar?.currentModuleId = module.id
+            try {
+                runCatching { module.registerCommands(registrar) }.onFailure { err ->
+                    plugin.logger.severe("Failed to register commands for module '${module.id}': ${err.message}")
+                    err.printStackTrace()
+                }
+            } finally {
+                trackingRegistrar?.currentModuleId = null
             }
         }
     }

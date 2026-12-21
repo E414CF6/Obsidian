@@ -12,7 +12,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import obsidian.core.ObsidianContext
-import obsidian.core.text.TextFormatter
 import obsidian.core.ui.DialogBuilder
 import org.bukkit.Bukkit
 import org.bukkit.command.CommandSender
@@ -63,7 +62,7 @@ object CommandHelper {
     ): Boolean {
         val remaining = context.cooldowns.getRemainingMillis(sender, commandKey)
         if (remaining > 0L) {
-            context.locale.send(sender, "general.cooldown-active", "time" to TextFormatter.formatDuration(remaining))
+            context.locale.send(sender, "general.cooldown-active", "time" to context.locale.formatDuration(remaining))
             return false
         }
         if (recordOnPass) {
@@ -133,7 +132,7 @@ object CommandHelper {
     }
 
     /**
-     * Builds the `/obsidian` root command (`info`, `version`, `reload`, `modules`, `aliases`).
+     * Builds the `/obsidian` root command (`help`, `menu`, `info`, `version`, `reload`, `modules`, `aliases`).
      */
     fun buildRootCommand(context: ObsidianContext): LiteralArgumentBuilder<CommandSourceStack> {
         val sendInfo: (CommandSender) -> Int = { sender ->
@@ -148,58 +147,98 @@ object CommandHelper {
             )
             Command.SINGLE_SUCCESS
         }
+        val sendVersion: (CommandSender) -> Int = { sender ->
+            context.locale.send(
+                sender,
+                "general.version",
+                "version" to context.plugin.pluginMeta.version,
+            )
+            Command.SINGLE_SUCCESS
+        }
 
         return Commands.literal("obsidian").requires { it.sender.hasPermission("obsidian.command") }
             .executes { ctx ->
-                val sender = ctx.source.sender
-                if (sender is Player && sender.hasPermission("obsidian.admin") && context.config.uiDialogsEnabled) {
-                    openAdminDashboardDialog(context, sender)
-                    Command.SINGLE_SUCCESS
-                } else {
-                    sendInfo(sender)
-                }
+                CommandHelpService.sendHelp(context, ctx.source.sender, page = 1)
+                Command.SINGLE_SUCCESS
             }
+            .then(
+                Commands.literal("help")
+                    .executes { ctx ->
+                        CommandHelpService.sendHelp(context, ctx.source.sender, page = 1)
+                        Command.SINGLE_SUCCESS
+                    }
+                    .then(
+                        Commands.argument("query", StringArgumentType.greedyString())
+                            .suggests { ctx, builder ->
+                                val raw = builder.remaining
+                                val suggestions = CommandHelpService.suggestHelpArgs(context, ctx.source.sender, raw)
+                                val lastSpace = raw.lastIndexOf(' ')
+                                val offset = if (lastSpace >= 0) builder.start + lastSpace + 1 else builder.start
+                                val sub = builder.createOffset(offset)
+                                suggestions.forEach { sub.suggest(it) }
+                                sub.buildFuture()
+                            }
+                            .executes { ctx ->
+                                val raw = StringArgumentType.getString(ctx, "query")
+                                val (query, page) = CommandHelpService.parseQueryAndPage(raw)
+                                CommandHelpService.sendHelp(context, ctx.source.sender, query = query, page = page)
+                                Command.SINGLE_SUCCESS
+                            }
+                    )
+            )
             .then(Commands.literal("menu").requires { it.sender.hasPermission("obsidian.admin") }.executes { ctx ->
                 val player = requirePlayer(context, ctx.source.sender) ?: return@executes 0
                 openAdminDashboardDialog(context, player)
                 Command.SINGLE_SUCCESS
             })
             .then(
-                Commands.literal("info").executes { ctx -> sendInfo(ctx.source.sender) }).then(
-                Commands.literal("version").executes { ctx -> sendInfo(ctx.source.sender) })
-            .then(Commands.literal("reload").requires { it.sender.hasPermission("obsidian.admin") }.executes { ctx ->
-                context.reloadAll()
-                context.locale.send(ctx.source.sender, "general.reloaded")
-                Command.SINGLE_SUCCESS
-            }).then(Commands.literal("modules").requires { it.sender.hasPermission("obsidian.admin") }.executes { ctx ->
-                val sender = ctx.source.sender
-                context.modules.activeModules().forEach { mod ->
-                    context.locale.sendRaw(
-                        sender,
-                        "general.module-entry",
-                        "id" to mod.id,
-                        "description" to mod.description,
-                    )
+                Commands.literal("info").executes { ctx ->
+                    val sender = ctx.source.sender
+                    if (sender.hasPermission("obsidian.admin")) {
+                        sendInfo(sender)
+                    } else {
+                        sendVersion(sender)
+                    }
                 }
-                Command.SINGLE_SUCCESS
-            }).then(Commands.literal("aliases").requires { it.sender.hasPermission("obsidian.admin") }.executes { ctx ->
-                val sender = ctx.source.sender
-                val regular = context.commandAliases.getRegularAliases().values
-                val enabledCount = regular.count { it.enabled }
-                val customCount = context.commandAliases.getCustomAliases().size
+            )
+            .then(Commands.literal("version").executes { ctx -> sendVersion(ctx.source.sender) })
+            .then(Commands.literal("reload").requires { it.sender.hasPermission("obsidian.admin") }.executes { ctx ->
+                val startNanos = System.nanoTime()
+                context.reloadAll()
+                val elapsedMs = ((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(0L)
                 context.locale.send(
-                    sender,
-                    "general.aliases-summary",
-                    "enabled" to enabledCount,
-                    "total" to regular.size,
-                    "custom" to customCount,
+                    ctx.source.sender,
+                    "general.reloaded-detail",
+                    "modules" to context.modules.activeModules().size,
+                    "ms" to elapsedMs,
                 )
                 Command.SINGLE_SUCCESS
             })
+            .then(Commands.literal("modules").requires { it.sender.hasPermission("obsidian.admin") }.executes { ctx ->
+                CommandHelpService.sendModules(context, ctx.source.sender)
+                Command.SINGLE_SUCCESS
+            })
+            .then(
+                Commands.literal("aliases")
+                    .requires { it.sender.hasPermission("obsidian.admin") }
+                    .executes { ctx ->
+                        CommandHelpService.sendAliases(context, ctx.source.sender, page = 1)
+                        Command.SINGLE_SUCCESS
+                    }
+                    .then(
+                        Commands.argument("query", StringArgumentType.greedyString())
+                            .executes { ctx ->
+                                val raw = StringArgumentType.getString(ctx, "query")
+                                val (query, page) = CommandHelpService.parseQueryAndPage(raw)
+                                CommandHelpService.sendAliases(context, ctx.source.sender, query = query, page = page)
+                                Command.SINGLE_SUCCESS
+                            }
+                    )
+            )
     }
 
     /**
-     * Registers `/obsidian info`, `/obsidian reload`, `/obsidian modules`, and `/obsidian aliases` administrative commands.
+     * Registers `/obsidian` root management command and `/obs` alias.
      */
     fun registerRootCommand(registrar: Commands, context: ObsidianContext) {
         registrar.register(
@@ -211,57 +250,117 @@ object CommandHelper {
     }
 
     private fun openAdminDashboardDialog(context: ObsidianContext, player: Player) {
-        val active = context.modules.activeModules().joinToString(", ") { it.id }
-        val reloadBtn =
-            DialogBuilder.actionButton(context, player, context.locale.component("general.dashboard-reload")) { p, _ ->
-                DialogBuilder.confirm(
-                    context = context,
-                    player = p,
-                    title = context.locale.component("general.dashboard-reload-confirm-title"),
-                    bodyLines = listOf(context.locale.component("general.dashboard-reload-confirm-body")),
-                    confirmLabel = context.locale.component("general.dialog-confirm"),
-                    cancelLabel = context.locale.component("general.dialog-cancel"),
-                    onConfirm = { cp ->
-                        context.reloadAll()
-                        context.locale.send(cp, "general.reloaded")
-                        context.actionBar.pushTransientLocale(cp, "general.reloaded")
-                    },
+        val activeCount = context.modules.activeModules().size
+        val actions = buildList {
+            add(
+                DialogBuilder.actionButton(
+                    context,
+                    player,
+                    context.locale.component("general.dashboard-help")
+                ) { p, _ ->
+                    p.performCommand("obsidian help")
+                }
+            )
+            if (context.modules.isActive("automation")) {
+                add(
+                    DialogBuilder.actionButton(
+                        context,
+                        player,
+                        context.locale.component("general.dashboard-status"),
+                    ) { p, _ ->
+                        p.performCommand("obsidian status")
+                    }
+                )
+                add(
+                    DialogBuilder.actionButton(
+                        context,
+                        player,
+                        context.locale.component("general.dashboard-schedules"),
+                    ) { p, _ ->
+                        p.performCommand("obsidian schedule gui")
+                    }
                 )
             }
-        val schedulesBtn = DialogBuilder.actionButton(
-            context,
-            player,
-            context.locale.component("general.dashboard-schedules")
-        ) { p, _ ->
-            p.performCommand("schedule gui")
-        }
-        val mobReportBtn = DialogBuilder.actionButton(
-            context,
-            player,
-            context.locale.component("general.dashboard-mobreport")
-        ) { p, _ ->
-            p.performCommand("mobreport")
-        }
-        val optionsBtn =
-            DialogBuilder.actionButton(context, player, context.locale.component("general.dashboard-options")) { p, _ ->
-                p.performCommand("options")
+            if (context.modules.isActive("mobfarm")) {
+                add(
+                    DialogBuilder.actionButton(
+                        context,
+                        player,
+                        context.locale.component("general.dashboard-mobreport"),
+                    ) { p, _ ->
+                        p.performCommand("obsidian mobreport")
+                    }
+                )
             }
+            add(
+                DialogBuilder.actionButton(
+                    context,
+                    player,
+                    context.locale.component("general.dashboard-options"),
+                ) { p, _ ->
+                    p.performCommand("options")
+                }
+            )
+            add(
+                DialogBuilder.actionButton(
+                    context,
+                    player,
+                    context.locale.component("general.dashboard-modules"),
+                ) { p, _ ->
+                    p.performCommand("obsidian modules")
+                }
+            )
+            add(
+                DialogBuilder.actionButton(
+                    context,
+                    player,
+                    context.locale.component("general.dashboard-reload"),
+                ) { p, _ ->
+                    DialogBuilder.confirm(
+                        context = context,
+                        player = p,
+                        title = context.locale.component("general.dashboard-reload-confirm-title"),
+                        bodyLines = listOf(context.locale.component("general.dashboard-reload-confirm-body")),
+                        confirmLabel = context.locale.component("general.dialog-confirm"),
+                        cancelLabel = context.locale.component("general.dialog-cancel"),
+                        onConfirm = { cp ->
+                            val startNanos = System.nanoTime()
+                            context.reloadAll()
+                            val elapsedMs = ((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(0L)
+                            val modCount = context.modules.activeModules().size
+                            context.locale.send(
+                                cp,
+                                "general.reloaded-detail",
+                                "modules" to modCount,
+                                "ms" to elapsedMs,
+                            )
+                            context.actionBar.pushTransientLocale(
+                                cp,
+                                "general.reloaded-detail",
+                                "modules" to modCount,
+                                "ms" to elapsedMs,
+                            )
+                        },
+                    )
+                }
+            )
+        }
         DialogBuilder.multiAction(
             context = context,
             player = player,
             title = context.locale.component("general.dashboard-title"),
             bodyLines = listOf(
                 context.locale.component(
-                    "general.info",
+                    "general.dashboard-summary",
                     mapOf(
                         "version" to context.plugin.pluginMeta.version,
-                        "dialect" to context.database.dialect.toString(),
-                        "language" to context.config.language,
-                        "modules" to active,
+                        "modules" to activeCount.toString(),
+                        "online" to Bukkit.getOnlinePlayers().size.toString(),
+                        "max" to Bukkit.getMaxPlayers().toString(),
                     ),
                 ),
             ),
-            actions = listOf(reloadBtn, schedulesBtn, mobReportBtn, optionsBtn),
+            actions = actions,
             exitLabel = context.locale.component("visual.dialog-close"),
             columns = 2,
         )

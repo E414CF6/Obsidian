@@ -127,6 +127,10 @@ data class DeliveryRecord(
     val createdAt: Long = System.currentTimeMillis(),
     val expiresAt: Long? = null,
     val claimedAt: Long? = null,
+    val senderUuid: UUID? = null,
+    val codAmount: Double = 0.0,
+    val moneyPayload: Double = 0.0,
+    val status: String = "PENDING",
 )
 
 data class SpawnerChargeRecord(
@@ -1259,16 +1263,23 @@ class DeliveryRepository(private val db: DatabaseManager) {
     suspend fun insert(record: DeliveryRecord) {
         db.query { conn ->
             conn.prepareStatement(
-                "INSERT INTO `$table` (`id`, `target_uuid`, `sender_name`, `item_base64`, `message`, `created_at`, `expires_at`, `claimed_at`) VALUES (?, ?, ?, ?, ?, ?, ?, ?);"
+                "INSERT INTO `$table` (`id`, `target_uuid`, `sender_name`, `sender_uuid`, `item_base64`, `message`, `cod_amount`, `money_payload`, `status`, `created_at`, `expires_at`, `claimed_at`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);"
             ).use { ps ->
                 ps.setString(1, record.id)
                 ps.setString(2, record.targetUuid.toString())
                 ps.setString(3, record.senderName)
-                ps.setString(4, record.itemBase64)
-                ps.setString(5, record.message)
-                ps.setLong(6, record.createdAt)
-                if (record.expiresAt != null) ps.setLong(7, record.expiresAt) else ps.setNull(7, Types.BIGINT)
-                if (record.claimedAt != null) ps.setLong(8, record.claimedAt) else ps.setNull(8, Types.BIGINT)
+                if (record.senderUuid != null) ps.setString(4, record.senderUuid.toString()) else ps.setNull(
+                    4,
+                    Types.VARCHAR
+                )
+                ps.setString(5, record.itemBase64)
+                ps.setString(6, record.message)
+                ps.setDouble(7, record.codAmount)
+                ps.setDouble(8, record.moneyPayload)
+                ps.setString(9, record.status)
+                ps.setLong(10, record.createdAt)
+                if (record.expiresAt != null) ps.setLong(11, record.expiresAt) else ps.setNull(11, Types.BIGINT)
+                if (record.claimedAt != null) ps.setLong(12, record.claimedAt) else ps.setNull(12, Types.BIGINT)
                 ps.executeUpdate()
             }
         }
@@ -1278,7 +1289,7 @@ class DeliveryRepository(private val db: DatabaseManager) {
         db.query { conn ->
             val out = mutableListOf<DeliveryRecord>()
             conn.prepareStatement(
-                "SELECT * FROM `$table` WHERE `target_uuid` = ? AND `claimed_at` IS NULL AND (`expires_at` IS NULL OR `expires_at` > ?) ORDER BY `created_at` ASC;"
+                "SELECT * FROM `$table` WHERE `target_uuid` = ? AND `claimed_at` IS NULL AND `status` = 'PENDING' AND (`expires_at` IS NULL OR `expires_at` > ?) ORDER BY `created_at` ASC;"
             ).use { ps ->
                 ps.setString(1, targetUuid.toString())
                 ps.setLong(2, now)
@@ -1289,9 +1300,37 @@ class DeliveryRepository(private val db: DatabaseManager) {
             out
         }
 
+    suspend fun findHistory(uuid: UUID, limit: Int = 20): List<DeliveryRecord> = db.query { conn ->
+        val out = mutableListOf<DeliveryRecord>()
+        conn.prepareStatement(
+            "SELECT * FROM `$table` WHERE `target_uuid` = ? OR `sender_uuid` = ? ORDER BY `created_at` DESC LIMIT ?;"
+        ).use { ps ->
+            ps.setString(1, uuid.toString())
+            ps.setString(2, uuid.toString())
+            ps.setInt(3, limit.coerceIn(1, 100))
+            ps.executeQuery().use { rs ->
+                while (rs.next()) out += mapDelivery(rs)
+            }
+        }
+        out
+    }
+
+    suspend fun findExpiredPending(now: Long = System.currentTimeMillis()): List<DeliveryRecord> = db.query { conn ->
+        val out = mutableListOf<DeliveryRecord>()
+        conn.prepareStatement(
+            "SELECT * FROM `$table` WHERE `claimed_at` IS NULL AND `status` = 'PENDING' AND `expires_at` IS NOT NULL AND `expires_at` <= ?;"
+        ).use { ps ->
+            ps.setLong(1, now)
+            ps.executeQuery().use { rs ->
+                while (rs.next()) out += mapDelivery(rs)
+            }
+        }
+        out
+    }
+
     suspend fun markClaimed(id: String, claimedAt: Long = System.currentTimeMillis()): Boolean = db.query { conn ->
         conn.prepareStatement(
-            "UPDATE `$table` SET `claimed_at` = ? WHERE `id` = ? AND `claimed_at` IS NULL;"
+            "UPDATE `$table` SET `claimed_at` = ?, `status` = 'CLAIMED' WHERE `id` = ? AND `claimed_at` IS NULL AND `status` = 'PENDING';"
         ).use { ps ->
             ps.setLong(1, claimedAt)
             ps.setString(2, id)
@@ -1299,9 +1338,19 @@ class DeliveryRepository(private val db: DatabaseManager) {
         }
     }
 
+    suspend fun markStatus(id: String, status: String): Boolean = db.query { conn ->
+        conn.prepareStatement(
+            "UPDATE `$table` SET `status` = ? WHERE `id` = ?;"
+        ).use { ps ->
+            ps.setString(1, status)
+            ps.setString(2, id)
+            ps.executeUpdate() > 0
+        }
+    }
+
     suspend fun purgeExpired(now: Long = System.currentTimeMillis()): Int = db.query { conn ->
         conn.prepareStatement(
-            "DELETE FROM `$table` WHERE `claimed_at` IS NULL AND `expires_at` IS NOT NULL AND `expires_at` <= ?;"
+            "DELETE FROM `$table` WHERE `claimed_at` IS NULL AND `status` = 'PENDING' AND `expires_at` IS NOT NULL AND `expires_at` <= ?;"
         ).use { ps ->
             ps.setLong(1, now)
             ps.executeUpdate()
@@ -1311,6 +1360,12 @@ class DeliveryRepository(private val db: DatabaseManager) {
     private fun mapDelivery(rs: ResultSet): DeliveryRecord {
         val exp = rs.getLong("expires_at").let { if (rs.wasNull()) null else it }
         val claimed = rs.getLong("claimed_at").let { if (rs.wasNull()) null else it }
+        val senderUuidRaw = runCatching { rs.getString("sender_uuid") }.getOrNull()
+        val cod = runCatching { rs.getDouble("cod_amount") }.getOrDefault(0.0)
+        val money = runCatching { rs.getDouble("money_payload") }.getOrDefault(0.0)
+        val status = runCatching { rs.getString("status") }.getOrNull().orEmpty().ifBlank {
+            if (claimed != null) "CLAIMED" else "PENDING"
+        }
         return DeliveryRecord(
             id = rs.getString("id"),
             targetUuid = UUID.fromString(rs.getString("target_uuid")),
@@ -1320,6 +1375,10 @@ class DeliveryRepository(private val db: DatabaseManager) {
             createdAt = rs.getLong("created_at"),
             expiresAt = exp,
             claimedAt = claimed,
+            senderUuid = senderUuidRaw?.let { runCatching { UUID.fromString(it) }.getOrNull() },
+            codAmount = cod,
+            moneyPayload = money,
+            status = status,
         )
     }
 }

@@ -105,10 +105,22 @@ class MenuWindow(
         nextSlot: Int = (rows - 1) * 9 + 5,
         onPrev: () -> Unit,
         onNext: () -> Unit,
+        showClose: Boolean = false,
+        closeSlot: Int = (rows - 1) * 9 + 4,
+        closeAction: ((Player) -> Unit)? = null,
     ) {
         if (page > 1) {
             set(prevSlot, MenuItems.item(Material.ARROW, context.locale.raw("general.gui-prev-page"))) {
                 onPrev()
+            }
+        }
+        if (showClose) {
+            set(closeSlot, MenuItems.closeButton(context)) { click ->
+                if (closeAction != null) {
+                    closeAction(click.player)
+                } else {
+                    click.player.closeInventory()
+                }
             }
         }
         if (page < totalPages) {
@@ -132,24 +144,12 @@ class MenuWindow(
                 if (!allowBottomInventoryClick) {
                     event.isCancelled = true
                 } else if (event.isShiftClick) {
-                    onEditableChanged?.let { cb ->
-                        player.scheduler.run(
-                            Bukkit.getPluginManager().plugins.first { it.name.equals("Obsidian", true) },
-                            { cb(player) },
-                            null,
-                        )
-                    }
+                    scheduleEditableChanged(player)
                 }
                 return
             }
             if (raw in editableSlots) {
-                onEditableChanged?.let { cb ->
-                    player.scheduler.run(
-                        Bukkit.getPluginManager().plugins.first { it.name.equals("Obsidian", true) },
-                        { cb(player) },
-                        null,
-                    )
-                }
+                scheduleEditableChanged(player)
                 return
             }
             event.isCancelled = true
@@ -174,13 +174,17 @@ class MenuWindow(
             return
         }
         val player = event.whoClicked as? Player ?: return
-        onEditableChanged?.let { cb ->
-            player.scheduler.run(
-                Bukkit.getPluginManager().plugins.first { it.name.equals("Obsidian", true) },
-                { cb(player) },
-                null,
-            )
-        }
+        scheduleEditableChanged(player)
+    }
+
+    private fun obsidianPlugin() =
+        Bukkit.getPluginManager().getPlugin("Obsidian")
+            ?: Bukkit.getPluginManager().plugins.firstOrNull { it.name.equals("Obsidian", true) }
+
+    private fun scheduleEditableChanged(player: Player) {
+        val cb = onEditableChanged ?: return
+        val plugin = obsidianPlugin() ?: return
+        player.scheduler.run(plugin, { cb(player) }, null)
     }
 
     internal fun handleClose(event: InventoryCloseEvent) {
