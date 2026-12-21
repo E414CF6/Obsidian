@@ -90,17 +90,16 @@ class ArmorEffectService(private val context: ObsidianContext) : Listener {
     private fun checkAllPlayers() {
         if (rules.isEmpty()) return
         for (player in Bukkit.getOnlinePlayers()) {
-            if (!player.hasPermission("obsidian.armoreffects") && !player.hasPermission("obsidian.admin")) continue
-            val armor = player.inventory.armorContents
-            val toApply = mutableListOf<PotionEffect>()
-            for (item in armor) {
-                if (item == null || item.type.isAir) continue
-                val effects = rules[item.type.name] ?: continue
-                toApply.addAll(effects)
-            }
-            if (toApply.isNotEmpty()) {
-                context.scheduler.runForEntity(player) {
-                    for (eff in toApply) {
+            context.scheduler.runForEntity(player) {
+                if (!player.isOnline) return@runForEntity
+                if (!player.hasPermission("obsidian.armoreffects") && !player.hasPermission("obsidian.admin")) {
+                    return@runForEntity
+                }
+                val armor = player.inventory.armorContents
+                for (item in armor) {
+                    if (item == null || item.type.isAir) continue
+                    val effects = rules[item.type.name] ?: continue
+                    for (eff in effects) {
                         player.addPotionEffect(eff)
                     }
                 }

@@ -28,7 +28,7 @@ import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 /**
- * Implements CMI-style `[elevator]` sign & block elevators, block/plate launchpads,
+ * Implements `[elevator]` sign & block elevators, block/plate launchpads,
  * and directional BossBar compass HUD.
  */
 class ElevatorAndLaunchPadService(private val context: ObsidianContext) : Listener {

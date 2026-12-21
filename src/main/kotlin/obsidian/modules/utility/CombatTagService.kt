@@ -24,8 +24,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
 /**
- * CMI-inspired PvP/PvE combat tagging, anti-combat-log enforcement, and player/mob head drops
- * (`PlayerCombatManager` / `HeadDropListener` equivalent).
+ * PvP/PvE combat tagging, anti-combat-log enforcement, and player/mob head drops.
  */
 class CombatTagService(private val context: ObsidianContext) : Listener {
 
@@ -238,7 +237,11 @@ class CombatTagService(private val context: ObsidianContext) : Listener {
         if (playerHeadDropChance <= 0.0) return
         if (playerHeadDropChance < 100.0 && Random.nextDouble(0.0, 100.0) > playerHeadDropChance) return
 
-        val skull = createPlayerSkull(victim.name, victim)
+        val skull = createPlayerSkull(
+            victim.name,
+            victim,
+            context.locale.raw("utility.player-head-name", "player" to victim.name),
+        )
         event.drops += skull
     }
 
@@ -257,7 +260,7 @@ class CombatTagService(private val context: ObsidianContext) : Listener {
     companion object {
         private const val COMBAT_STATE_KEY = "combat"
 
-        fun createPlayerSkull(name: String, onlineTarget: Player? = null): ItemStack {
+        fun createPlayerSkull(name: String, onlineTarget: Player? = null, displayName: String? = null): ItemStack {
             return ItemStack(Material.PLAYER_HEAD, 1).apply {
                 val meta = itemMeta as SkullMeta
                 if (onlineTarget != null) {
@@ -266,7 +269,7 @@ class CombatTagService(private val context: ObsidianContext) : Listener {
                     @Suppress("DEPRECATION")
                     meta.owner = name
                 }
-                meta.displayName(Component.text("${name}'s Head"))
+                meta.displayName(Component.text(displayName ?: "${name}'s Head"))
                 itemMeta = meta
             }
         }

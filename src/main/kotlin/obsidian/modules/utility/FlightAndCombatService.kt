@@ -32,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 
 /**
- * Provides CMI-inspired flight, combat, and personal QoL systems:
+ * Provides flight, combat, and personal QoL systems:
  * - Temporary flight (`/tfly`) and temporary god mode (`/tgod`)
  * - Flight charge (`/flightcharge`, `/flyc`, `/autorecharge`)
  * - BossBar entity HP indicator (`HpBar`)
@@ -60,7 +60,7 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
     private val freeFallGraceUntil = ConcurrentHashMap<UUID, Long>()
     private val flightChargeActive = ConcurrentHashMap.newKeySet<UUID>()
 
-    private data class ActiveHpBar(val bar: BossBar, var hideAtMillis: Long)
+    private data class ActiveHpBar(val bar: BossBar, @Volatile var hideAtMillis: Long)
 
     private val activeHpBars = ConcurrentHashMap<UUID, ActiveHpBar>()
     private val totemCooldowns = ConcurrentHashMap<UUID, Long>()
@@ -82,6 +82,8 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
         tempFlyExpiry.clear()
         tempGodExpiry.clear()
         flightChargeActive.clear()
+        totemCooldowns.clear()
+        elytraCooldowns.clear()
     }
 
     fun isTempGodActive(uuid: UUID): Boolean {
@@ -135,7 +137,7 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
                     id = barId,
                     title = context.locale.component(
                         "utility.tfly-bossbar",
-                        mapOf("time" to TextFormatter.formatDuration(durationMillis)),
+                        mapOf("time" to context.locale.formatDuration(durationMillis)),
                     ),
                     durationMillis = durationMillis,
                     color = BossBar.Color.BLUE,
@@ -191,7 +193,7 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
                     id = barId,
                     title = context.locale.component(
                         "utility.tgod-bossbar",
-                        mapOf("time" to TextFormatter.formatDuration(durationMillis)),
+                        mapOf("time" to context.locale.formatDuration(durationMillis)),
                     ),
                     durationMillis = durationMillis,
                     color = BossBar.Color.YELLOW,
@@ -310,44 +312,45 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
             }
         }
 
-        // Drain flight charge
+        // Drain flight charge on owning entity thread (Folia-safe PDC & isFlying access)
         for (uuid in flightChargeActive.toList()) {
             val player = Bukkit.getPlayer(uuid)
             if (player == null || !player.isOnline) {
                 flightChargeActive.remove(uuid)
                 continue
             }
-            if (!player.isFlying) {
-                context.actionBar.clearState(uuid, "flightcharge")
-                continue
-            }
-            val current = getFlightCharge(player)
-            val next = max(0.0, current - 1.0)
-            setFlightCharge(player, next)
-            if (next <= 0.0) {
-                flightChargeActive.remove(uuid)
-                context.actionBar.clearState(uuid, "flightcharge")
-                context.scheduler.runForEntity(player) {
+            context.scheduler.runForEntity(player) {
+                if (!player.isOnline || !flightChargeActive.contains(uuid)) return@runForEntity
+                if (!player.isFlying) {
+                    context.actionBar.clearState(uuid, "flightcharge")
+                    return@runForEntity
+                }
+                val current = getFlightCharge(player)
+                val next = max(0.0, current - 1.0)
+                setFlightCharge(player, next)
+                if (next <= 0.0) {
+                    flightChargeActive.remove(uuid)
+                    context.actionBar.clearState(uuid, "flightcharge")
                     player.isFlying = false
                     player.allowFlight = false
                     context.locale.send(player, "utility.flightcharge-empty")
+                } else if (next <= 10.0) {
+                    context.actionBar.setLocaleState(
+                        player,
+                        "flightcharge",
+                        ActionBarPriority.FLIGHT_CHARGE,
+                        "utility.flightcharge-low",
+                        "seconds" to next.toInt(),
+                    )
+                } else {
+                    context.actionBar.setLocaleState(
+                        player,
+                        "flightcharge",
+                        ActionBarPriority.FLIGHT_CHARGE,
+                        "utility.flightcharge-actionbar",
+                        "seconds" to next.toInt(),
+                    )
                 }
-            } else if (next <= 10.0) {
-                context.actionBar.setLocaleState(
-                    player,
-                    "flightcharge",
-                    ActionBarPriority.FLIGHT_CHARGE,
-                    "utility.flightcharge-low",
-                    "seconds" to next.toInt(),
-                )
-            } else {
-                context.actionBar.setLocaleState(
-                    player,
-                    "flightcharge",
-                    ActionBarPriority.FLIGHT_CHARGE,
-                    "utility.flightcharge-actionbar",
-                    "seconds" to next.toInt(),
-                )
             }
         }
 
@@ -543,6 +546,8 @@ class FlightAndCombatService(private val context: ObsidianContext) : Listener {
         }
         freeFallGraceUntil.remove(uuid)
         flightChargeActive.remove(uuid)
+        totemCooldowns.remove(uuid)
+        elytraCooldowns.remove(uuid)
         context.actionBar.clearState(uuid, "flightcharge")
         activeHpBars.remove(uuid)?.let { event.player.hideBossBar(it.bar) }
     }

@@ -9,7 +9,6 @@ import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSele
 import obsidian.core.ObsidianContext
 import obsidian.core.command.CommandHelper
 import obsidian.core.module.ObsidianModule
-import obsidian.core.text.TextFormatter
 import org.bukkit.TreeType
 import org.bukkit.entity.Player
 import org.bukkit.event.Listener
@@ -166,7 +165,7 @@ class WorldModule(private val context: ObsidianContext) : ObsidianModule {
                     ctx.source.sender,
                     "world.servertime",
                     "time" to snap.wallClock,
-                    "uptime" to TextFormatter.formatDuration(snap.uptimeMillis),
+                    "uptime" to context.locale.formatDuration(snap.uptimeMillis),
                 )
                 Command.SINGLE_SUCCESS
             }.build()

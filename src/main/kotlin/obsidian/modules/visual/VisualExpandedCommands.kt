@@ -213,7 +213,11 @@ internal class VisualExpandedCommands(
                 for (emoji in emojis) {
                     line = line.append(
                         Component.text("[$emoji] ")
-                            .hoverEvent(HoverEvent.showText(Component.text("Click to copy $emoji")))
+                            .hoverEvent(
+                                HoverEvent.showText(
+                                    context.locale.component("visual.emojipicker-hover", mapOf("emoji" to emoji))
+                                )
+                            )
                             .clickEvent(ClickEvent.copyToClipboard(emoji))
                     )
                 }

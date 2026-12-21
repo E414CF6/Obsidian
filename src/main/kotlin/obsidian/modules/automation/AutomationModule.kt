@@ -13,7 +13,6 @@ import obsidian.core.database.DatabaseDialect
 import obsidian.core.gui.MenuItems
 import obsidian.core.gui.MenuWindow
 import obsidian.core.module.ObsidianModule
-import obsidian.core.text.TextFormatter
 import obsidian.integration.DiscordWebhookService
 import obsidian.integration.LuckPermsHook
 import org.bukkit.Bukkit
@@ -266,7 +265,7 @@ class AutomationModule(private val context: ObsidianContext) : ObsidianModule {
                     "automation.status-memory",
                     "used" to usedMb,
                     "max" to maxMb,
-                    "uptime" to TextFormatter.formatDuration(uptimeSec * 1000L),
+                    "uptime" to context.locale.formatDuration(uptimeSec * 1000L),
                 )
                 context.locale.sendRaw(
                     sender,

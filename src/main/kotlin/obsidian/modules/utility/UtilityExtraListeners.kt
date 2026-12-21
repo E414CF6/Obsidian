@@ -20,7 +20,7 @@ import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Handles passive CMI utility listeners:
+ * Handles passive utility listeners:
  * - Low item durability alerts (`PlayerOption.INFORM_DURABILITY`)
  * - Decorated Pot inspection (`DecoratedPotListener`)
  * - Real-time vehicle/player speed tracker (`PlayerOption.SHOW_VEHICLE_SPEED`)
@@ -100,27 +100,34 @@ class UtilityExtraListeners(private val context: ObsidianContext) : Listener {
         val now = System.currentTimeMillis()
         for (player in Bukkit.getOnlinePlayers()) {
             val uuid = player.uniqueId
-            if (!context.playerOptions.isEnabled(player, PlayerOption.SHOW_VEHICLE_SPEED) || player.vehicle == null) {
-                lastPositions.remove(uuid)
-                context.actionBar.clearState(uuid, "speedtracker")
-                continue
+            context.scheduler.runForEntity(player) {
+                if (!player.isOnline) return@runForEntity
+                if (!context.playerOptions.isEnabled(
+                        player,
+                        PlayerOption.SHOW_VEHICLE_SPEED
+                    ) || player.vehicle == null
+                ) {
+                    lastPositions.remove(uuid)
+                    context.actionBar.clearState(uuid, "speedtracker")
+                    return@runForEntity
+                }
+                val currentLoc = player.location
+                val prev = lastPositions.put(uuid, currentLoc.clone() to now) ?: return@runForEntity
+                val (prevLoc, prevTime) = prev
+                if (prevLoc.world != currentLoc.world) return@runForEntity
+                val dtSec = (now - prevTime) / 1000.0
+                if (dtSec <= 0.05) return@runForEntity
+                val bps = prevLoc.distance(currentLoc) / dtSec
+                val kmh = bps * 3.6
+                context.actionBar.setLocaleState(
+                    player,
+                    "speedtracker",
+                    ActionBarPriority.FLIGHT_CHARGE,
+                    "utility.speed-tracker",
+                    "bps" to "%.1f".format(bps),
+                    "kmh" to "%.1f".format(kmh),
+                )
             }
-            val currentLoc = player.location
-            val prev = lastPositions.put(uuid, currentLoc.clone() to now) ?: continue
-            val (prevLoc, prevTime) = prev
-            if (prevLoc.world != currentLoc.world) continue
-            val dtSec = (now - prevTime) / 1000.0
-            if (dtSec <= 0.05) continue
-            val bps = prevLoc.distance(currentLoc) / dtSec
-            val kmh = bps * 3.6
-            context.actionBar.setLocaleState(
-                player,
-                "speedtracker",
-                ActionBarPriority.FLIGHT_CHARGE,
-                "utility.speed-tracker",
-                "bps" to "%.1f".format(bps),
-                "kmh" to "%.1f".format(kmh),
-            )
         }
     }
 }

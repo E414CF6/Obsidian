@@ -17,7 +17,7 @@ import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Manages CMI-style overhead nameplates (Scoreboard Team prefix/suffix/color/collision)
+ * Manages overhead nameplates (Scoreboard Team prefix/suffix/color/collision)
  * and `/notarget` mob targeting immunity.
  */
 class NameplateService(private val context: ObsidianContext) : Listener {

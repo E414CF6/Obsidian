@@ -288,7 +288,11 @@ internal class UtilityExpandedCommands(
         val slice = players.drop(start).take(pageSize)
         context.locale.sendRaw(sender, "utility.lastonline-header", "page" to page, "total" to players.size)
         for (off in slice) {
-            val ago = if (off.isOnline) "ONLINE" else TextFormatter.formatDuration(now - off.lastSeen)
+            val ago = if (off.isOnline) {
+                context.locale.raw("moderation.state-online")
+            } else {
+                context.locale.formatDuration(now - off.lastSeen)
+            }
             sender.sendMessage(TextFormatter.format("<gray>- <white>${off.name}</white>: <aqua>$ago</aqua></gray>"))
         }
         return Command.SINGLE_SUCCESS

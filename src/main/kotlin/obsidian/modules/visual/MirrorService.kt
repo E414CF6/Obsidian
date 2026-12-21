@@ -4,6 +4,7 @@ import obsidian.core.ObsidianContext
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.block.Block
+import org.bukkit.block.data.BlockData
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -22,6 +23,13 @@ enum class MirrorMode {
     ROT90,
 }
 
+data class MirrorTarget(
+    val x: Int,
+    val y: Int,
+    val z: Int,
+    val transform: (BlockData) -> BlockData,
+)
+
 data class MirrorSession(
     val worldName: String,
     val centerX: Int,
@@ -30,7 +38,8 @@ data class MirrorSession(
 )
 
 /**
- * Mirrors block placements and breaks symmetrically around a player's chosen center and axis.
+ * Mirrors block placements and breaks symmetrically around a player's chosen center and axis,
+ * preserving directional/rotational block orientations via [BlockOrientationTransformer].
  */
 class MirrorService(private val context: ObsidianContext) : Listener {
 
@@ -56,23 +65,24 @@ class MirrorService(private val context: ObsidianContext) : Listener {
         val block = event.blockPlaced
         if (!block.world.name.equals(session.worldName, ignoreCase = true)) return
 
-        val targets = computeMirrorCoords(session, block.x, block.y, block.z)
+        val targets = computeMirrorTargets(session, block.x, block.y, block.z)
         if (targets.isEmpty()) return
 
-        val blockData = block.blockData.clone()
+        val baseData = block.blockData.clone()
         val itemType = event.itemInHand.type
         val isCreative = player.gameMode == org.bukkit.GameMode.CREATIVE
 
-        for ((tx, ty, tz) in targets) {
-            if (tx == block.x && ty == block.y && tz == block.z) continue
-            val loc = Location(block.world, tx.toDouble(), ty.toDouble(), tz.toDouble())
+        for (target in targets) {
+            if (target.x == block.x && target.y == block.y && target.z == block.z) continue
+            val loc = Location(block.world, target.x.toDouble(), target.y.toDouble(), target.z.toDouble())
+            val transformed = target.transform(baseData)
             context.scheduler.runAtLocation(loc) {
                 val targetBlock: Block = loc.block
                 if (!targetBlock.isReplaceable) return@runAtLocation
                 if (!isCreative && itemType != Material.AIR) {
                     if (!consumeOne(player, itemType)) return@runAtLocation
                 }
-                targetBlock.setBlockData(blockData, true)
+                targetBlock.setBlockData(transformed, true)
             }
         }
     }
@@ -84,10 +94,10 @@ class MirrorService(private val context: ObsidianContext) : Listener {
         val block = event.block
         if (!block.world.name.equals(session.worldName, ignoreCase = true)) return
 
-        val targets = computeMirrorCoords(session, block.x, block.y, block.z)
-        for ((tx, ty, tz) in targets) {
-            if (tx == block.x && ty == block.y && tz == block.z) continue
-            val loc = Location(block.world, tx.toDouble(), ty.toDouble(), tz.toDouble())
+        val targets = computeMirrorTargets(session, block.x, block.y, block.z)
+        for (target in targets) {
+            if (target.x == block.x && target.y == block.y && target.z == block.z) continue
+            val loc = Location(block.world, target.x.toDouble(), target.y.toDouble(), target.z.toDouble())
             context.scheduler.runAtLocation(loc) {
                 val targetBlock = loc.block
                 if (!targetBlock.type.isAir) {
@@ -120,22 +130,68 @@ class MirrorService(private val context: ObsidianContext) : Listener {
         return true
     }
 
-    private fun computeMirrorCoords(session: MirrorSession, x: Int, y: Int, z: Int): List<Triple<Int, Int, Int>> {
+    private fun computeMirrorTargets(session: MirrorSession, x: Int, y: Int, z: Int): List<MirrorTarget> {
         val dx = x - session.centerX
         val dz = z - session.centerZ
         return when (session.mode) {
-            MirrorMode.X -> listOf(Triple(session.centerX - dx, y, z))
-            MirrorMode.Z -> listOf(Triple(x, y, session.centerZ - dz))
+            MirrorMode.X -> listOf(
+                MirrorTarget(session.centerX - dx, y, z) {
+                    BlockOrientationTransformer.applyMirror(
+                        it,
+                        flipX = true,
+                        flipZ = false
+                    )
+                }
+            )
+
+            MirrorMode.Z -> listOf(
+                MirrorTarget(x, y, session.centerZ - dz) {
+                    BlockOrientationTransformer.applyMirror(
+                        it,
+                        flipX = false,
+                        flipZ = true
+                    )
+                }
+            )
+
             MirrorMode.XZ -> listOf(
-                Triple(session.centerX - dx, y, z),
-                Triple(x, y, session.centerZ - dz),
-                Triple(session.centerX - dx, y, session.centerZ - dz),
+                MirrorTarget(session.centerX - dx, y, z) {
+                    BlockOrientationTransformer.applyMirror(
+                        it,
+                        flipX = true,
+                        flipZ = false
+                    )
+                },
+                MirrorTarget(x, y, session.centerZ - dz) {
+                    BlockOrientationTransformer.applyMirror(
+                        it,
+                        flipX = false,
+                        flipZ = true
+                    )
+                },
+                MirrorTarget(
+                    session.centerX - dx,
+                    y,
+                    session.centerZ - dz
+                ) { BlockOrientationTransformer.applyMirror(it, flipX = true, flipZ = true) },
             )
 
             MirrorMode.ROT90 -> listOf(
-                Triple(session.centerX - dz, y, session.centerZ + dx),
-                Triple(session.centerX - dx, y, session.centerZ - dz),
-                Triple(session.centerX + dz, y, session.centerZ - dx),
+                MirrorTarget(
+                    session.centerX - dz,
+                    y,
+                    session.centerZ + dx
+                ) { BlockOrientationTransformer.applyRotationCW(it, 1) },
+                MirrorTarget(
+                    session.centerX - dx,
+                    y,
+                    session.centerZ - dz
+                ) { BlockOrientationTransformer.applyRotationCW(it, 2) },
+                MirrorTarget(
+                    session.centerX + dz,
+                    y,
+                    session.centerZ - dx
+                ) { BlockOrientationTransformer.applyRotationCW(it, 3) },
             )
         }
     }

@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Executes configured [SpecializedCommandExecutor] hooks on player lifecycle events (`eventactions.yml`),
- * covering all 22 CMI event triggers.
+ * covering all 22 built-in event triggers.
  */
 class EventActionService(private val context: ObsidianContext) : Listener {
 

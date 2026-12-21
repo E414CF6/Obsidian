@@ -156,6 +156,7 @@ class StatsModule(private val context: ObsidianContext) : ObsidianModule, Listen
                     .requires { it.sender.hasPermission("obsidian.stats.admin") || it.sender.hasPermission("obsidian.admin") }
                     .executes { ctx ->
                         sendStatus(ctx.source.sender)
+                        sendSubcommandHelp(ctx.source.sender)
                         Command.SINGLE_SUCCESS
                     }.then(
                         Commands.literal("status").executes { ctx ->
@@ -217,6 +218,19 @@ class StatsModule(private val context: ObsidianContext) : ObsidianModule, Listen
             "players" to playersCount,
             "ttl" to aggregator.cacheTtlSeconds,
         )
+    }
+
+    private fun sendSubcommandHelp(sender: CommandSender) {
+        context.locale.sendRaw(sender, "stats.help-header")
+        val entries = listOf(
+            "status" to context.locale.raw("stats.help-desc-status"),
+            "reload" to context.locale.raw("stats.help-desc-reload"),
+            "genkey" to context.locale.raw("stats.help-desc-genkey"),
+            "refresh" to context.locale.raw("stats.help-desc-refresh"),
+        )
+        for ((cmd, desc) in entries) {
+            context.locale.sendRaw(sender, "stats.help-line", "cmd" to cmd, "desc" to desc)
+        }
     }
 
     private fun buildServerMeta(rankService: RankService?): ServerMeta {

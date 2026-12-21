@@ -607,12 +607,12 @@ class MobFarmModule(private val context: ObsidianContext) : ObsidianModule {
     private fun sendHelp(sender: CommandSender) {
         context.locale.sendRaw(sender, "mobfarm.help-header")
         val entries = listOf(
-            "clean [radius]" to "Clean overcrowded chunks around online players",
-            "list [range] [-all]" to "List chunks with the highest entity counts",
-            "limits" to "Show current chunk/area entity counts against limits",
-            "hoppers [toggle|on|off]" to "List active hopper chunks or toggle throttling",
-            "redstone" to "List chunks with highest redstone activity",
-            "reload" to "Reload mobfarm.yml configuration",
+            "clean [radius]" to context.locale.raw("mobfarm.help-desc-clean"),
+            "list [range] [-all]" to context.locale.raw("mobfarm.help-desc-list"),
+            "limits" to context.locale.raw("mobfarm.help-desc-limits"),
+            "hoppers [toggle|on|off]" to context.locale.raw("mobfarm.help-desc-hoppers"),
+            "redstone" to context.locale.raw("mobfarm.help-desc-redstone"),
+            "reload" to context.locale.raw("mobfarm.help-desc-reload"),
         )
         for ((cmd, desc) in entries) {
             context.locale.sendRaw(sender, "mobfarm.help-line", "cmd" to cmd, "desc" to desc)

@@ -25,7 +25,7 @@ object UtilityHelpers {
     }
 
     /**
-     * Converts CMI-style `0..10` speed (default `1.0`) to Bukkit's `0.0..1.0` scale.
+     * Converts `0..10` speed (default `1.0`) to Bukkit's `0.0..1.0` scale.
      */
     fun scaleSpeedToBukkit(speed: Double, isFlying: Boolean): Float {
         val clamped = speed.coerceIn(0.0, 10.0)

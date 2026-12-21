@@ -1010,7 +1010,7 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
                         player,
                         "utility.tfly-status",
                         "target" to player.name,
-                        "time" to TextFormatter.formatDuration(rem)
+                        "time" to context.locale.formatDuration(rem)
                     )
                 }
                 Command.SINGLE_SUCCESS
@@ -1040,7 +1040,7 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
                                 ctx.source.sender,
                                 "utility.tfly-status",
                                 "target" to target.name,
-                                "time" to TextFormatter.formatDuration(rem)
+                                "time" to context.locale.formatDuration(rem)
                             )
                         }
                         Command.SINGLE_SUCCESS
@@ -1073,7 +1073,7 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
                         player,
                         "utility.tgod-status",
                         "target" to player.name,
-                        "time" to TextFormatter.formatDuration(rem)
+                        "time" to context.locale.formatDuration(rem)
                     )
                 }
                 Command.SINGLE_SUCCESS
@@ -1103,7 +1103,7 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
                                 ctx.source.sender,
                                 "utility.tgod-status",
                                 "target" to target.name,
-                                "time" to TextFormatter.formatDuration(rem)
+                                "time" to context.locale.formatDuration(rem)
                             )
                         }
                         Command.SINGLE_SUCCESS
@@ -1258,7 +1258,7 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
             sender,
             "utility.tfly-set",
             "target" to target.name,
-            "time" to TextFormatter.formatDuration(millis)
+            "time" to context.locale.formatDuration(millis)
         )
         return Command.SINGLE_SUCCESS
     }
@@ -1280,7 +1280,7 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
             sender,
             "utility.tgod-set",
             "target" to target.name,
-            "time" to TextFormatter.formatDuration(millis)
+            "time" to context.locale.formatDuration(millis)
         )
         return Command.SINGLE_SUCCESS
     }
@@ -1563,6 +1563,7 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
             totalPages = totalPages,
             onPrev = { openSavedItemsGui(player, currentPage - 1) },
             onNext = { openSavedItemsGui(player, currentPage + 1) },
+            showClose = true,
         )
         window.open(player)
     }
@@ -2316,7 +2317,11 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
             CombatTagService.createMobHead(entityType, amount)
         } else {
             null
-        } ?: CombatTagService.createPlayerSkull(target, Bukkit.getPlayerExact(target)).apply {
+        } ?: CombatTagService.createPlayerSkull(
+            target,
+            Bukkit.getPlayerExact(target),
+            context.locale.raw("utility.player-head-name", "player" to target),
+        ).apply {
             this.amount = amount.coerceIn(1, 64)
         }
         val leftover = player.inventory.addItem(item)
@@ -2975,12 +2980,8 @@ class UtilityModule(private val context: ObsidianContext) : ObsidianModule {
                         "&0&0 &1&1 &2&2 &3&3 &4&4 &5&5 &6&6 &7&7 &8&8 &9&9 &a&a &b&b &c&c &d&d &e&e &f&f"
                     )
                 )
-                sender.sendMessage(
-                    TextFormatter.format(
-                        "&r&l&l Bold&r &o&o Italic&r &n&n Underline&r &m&m Strike&r &k&k &7(&kObfuscated&7)"
-                    )
-                )
-                sender.sendMessage(Component.text("MiniMessage: <gradient:#55FFFF:#FF55FF>Example</gradient> | <#AABBCC>Hex"))
+                context.locale.sendRaw(sender, "utility.colors-styles")
+                context.locale.sendRaw(sender, "utility.colors-minimessage")
                 Command.SINGLE_SUCCESS
             }.build()
         registrar.register(

@@ -6,6 +6,7 @@ import io.papermc.paper.command.brigadier.Commands
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes
 import io.papermc.paper.command.brigadier.argument.resolvers.selector.PlayerSelectorArgumentResolver
 import obsidian.core.ObsidianContext
+import obsidian.core.command.CommandHelpService
 import obsidian.core.command.CommandHelper
 import obsidian.core.text.TextFormatter
 import obsidian.integration.PlaceholderService
@@ -63,21 +64,7 @@ internal class AutomationExpandedCommands(private val context: ObsidianContext) 
             .then(
                 Commands.argument("keyword", StringArgumentType.word()).executes { ctx ->
                     val kw = StringArgumentType.getString(ctx, "keyword").lowercase()
-                    val matches = context.commandRegistry.allSubcommands().filter { sub ->
-                        sub.name.contains(kw) || sub.description.lowercase().contains(kw) ||
-                                sub.aliases.any { it.contains(kw) }
-                    }
-                    context.locale.sendRaw(
-                        ctx.source.sender,
-                        "automation.checkcommand-header",
-                        "keyword" to kw,
-                        "count" to matches.size
-                    )
-                    for (m in matches.take(15)) {
-                        ctx.source.sender.sendMessage(
-                            TextFormatter.format("<gray>- <aqua>/${m.name}</aqua>: <white>${m.description}</white></gray>")
-                        )
-                    }
+                    CommandHelpService.sendHelp(context, ctx.source.sender, query = kw)
                     Command.SINGLE_SUCCESS
                 }
             ).build()

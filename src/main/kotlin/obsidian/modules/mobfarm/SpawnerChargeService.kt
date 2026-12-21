@@ -1,7 +1,6 @@
 package obsidian.modules.mobfarm
 
 import kotlinx.coroutines.launch
-import net.kyori.adventure.text.Component
 import obsidian.core.ObsidianContext
 import obsidian.core.database.SpawnerChargeRecord
 import org.bukkit.GameMode
@@ -23,12 +22,13 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
 /**
- * CMI-style Silk Touch spawner mining with per-player charge quotas, chunk spawner density limits,
- * and spawner property editing (`SpawnerChargeManager` equivalent).
+ * Silk Touch spawner mining with per-player charge quotas, chunk spawner density limits,
+ * and spawner property editing.
  */
 class SpawnerChargeService(private val context: ObsidianContext) : Listener {
 
     private val cache = ConcurrentHashMap<UUID, Int>()
+    private val lastUpdatedCache = ConcurrentHashMap<UUID, Long>()
 
     @Volatile
     var enabled: Boolean = true
@@ -40,6 +40,10 @@ class SpawnerChargeService(private val context: ObsidianContext) : Listener {
 
     @Volatile
     var maxCharges: Int = 100
+        private set
+
+    @Volatile
+    var rechargeIntervalSeconds: Long = 0L
         private set
 
     @Volatile
@@ -66,20 +70,60 @@ class SpawnerChargeService(private val context: ObsidianContext) : Listener {
         silkTouchRequired = raw.getBoolean("spawners.charge.silk-touch-required", true)
         dropChance = raw.getDouble("spawners.charge.drop-chance", 100.0).coerceIn(0.0, 100.0)
         maxSpawnersPerChunk = raw.getInt("spawners.charge.max-spawners-per-chunk", 0).coerceAtLeast(0)
+        rechargeIntervalSeconds = raw.getLong("spawners.charge.recharge-interval-seconds", 0L).coerceAtLeast(0L)
     }
 
-    fun getCharges(uuid: UUID): Int = cache[uuid] ?: defaultCharges
+    fun getCharges(uuid: UUID): Int {
+        applyRechargeIfDue(uuid)
+        return cache[uuid] ?: defaultCharges
+    }
+
+    fun getCooldownRemainingSeconds(uuid: UUID, now: Long = System.currentTimeMillis()): Long {
+        if (rechargeIntervalSeconds <= 0L) return 0L
+        val current = cache[uuid] ?: return 0L
+        if (current >= maxCharges) return 0L
+        val last = lastUpdatedCache[uuid] ?: now
+        val elapsedSec = ((now - last) / 1000L).coerceAtLeast(0L)
+        return (rechargeIntervalSeconds - (elapsedSec % rechargeIntervalSeconds)).coerceAtLeast(0L)
+    }
+
+    private fun applyRechargeIfDue(uuid: UUID, now: Long = System.currentTimeMillis()) {
+        if (rechargeIntervalSeconds <= 0L) return
+        val current = cache[uuid] ?: return
+        if (current >= maxCharges) {
+            lastUpdatedCache[uuid] = now
+            return
+        }
+        val last = lastUpdatedCache[uuid] ?: run {
+            lastUpdatedCache[uuid] = now
+            return
+        }
+        val intervalMs = rechargeIntervalSeconds * 1000L
+        val gained = ((now - last) / intervalMs).toInt()
+        if (gained > 0) {
+            val next = (current + gained).coerceAtMost(maxCharges)
+            cache[uuid] = next
+            lastUpdatedCache[uuid] = if (next >= maxCharges) now else last + gained * intervalMs
+            persistAsync(uuid, next)
+        }
+    }
 
     fun setCharges(uuid: UUID, amount: Int): Int {
         val clamped = amount.coerceIn(0, maxCharges)
+        val now = System.currentTimeMillis()
         cache[uuid] = clamped
+        lastUpdatedCache[uuid] = now
         persistAsync(uuid, clamped)
         return clamped
     }
 
     fun addCharges(uuid: UUID, delta: Int): Int {
         val next = (getCharges(uuid) + delta).coerceIn(0, maxCharges)
+        val now = System.currentTimeMillis()
         cache[uuid] = next
+        if (next >= maxCharges || !lastUpdatedCache.containsKey(uuid)) {
+            lastUpdatedCache[uuid] = now
+        }
         persistAsync(uuid, next)
         return next
     }
@@ -118,16 +162,17 @@ class SpawnerChargeService(private val context: ObsidianContext) : Listener {
         val spawner = block.state as? CreatureSpawner ?: return
         val spawnedType = spawner.spawnedType ?: EntityType.PIG
 
-        if (!bypassCharges) {
-            val remaining = setCharges(player.uniqueId, current - 1)
-            context.locale.send(player, "mobfarm.spawner-charge-used", "charges" to remaining)
-        }
-
         event.isDropItems = false
         event.expToDrop = 0
 
         if (dropChance < 100.0 && Random.nextDouble(0.0, 100.0) > dropChance) {
+            context.locale.send(player, "mobfarm.spawner-drop-failed")
             return
+        }
+
+        if (!bypassCharges) {
+            val remaining = setCharges(player.uniqueId, current - 1)
+            context.locale.send(player, "mobfarm.spawner-charge-used", "charges" to remaining)
         }
 
         val drop = ItemStack(Material.SPAWNER, 1).apply {
@@ -139,11 +184,7 @@ class SpawnerChargeService(private val context: ObsidianContext) : Listener {
                     meta.blockState = bs
                 }
                 meta.displayName(
-                    Component.text(
-                        "${
-                            spawnedType.name.lowercase().replaceFirstChar { it.uppercase() }
-                        } Spawner"
-                    )
+                    context.locale.component("mobfarm.spawner-item-name", mapOf("type" to spawnedType.name))
                 )
                 itemMeta = meta
             }
@@ -184,8 +225,10 @@ class SpawnerChargeService(private val context: ObsidianContext) : Listener {
             val rec = context.spawnerChargeRepository.findByUuid(uuid)
             if (rec != null) {
                 cache[uuid] = rec.charges
+                lastUpdatedCache[uuid] = rec.lastUpdated
             } else {
                 cache.putIfAbsent(uuid, defaultCharges)
+                lastUpdatedCache.putIfAbsent(uuid, System.currentTimeMillis())
             }
         }
     }
@@ -193,5 +236,6 @@ class SpawnerChargeService(private val context: ObsidianContext) : Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     fun onQuit(event: PlayerQuitEvent) {
         cache.remove(event.player.uniqueId)
+        lastUpdatedCache.remove(event.player.uniqueId)
     }
 }

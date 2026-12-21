@@ -22,8 +22,8 @@ import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Handles CMI-style anvil color renaming, repair-cost caps, disabled enchantments,
- * armor trims, and custom model data utilities (`AnvilManager` & `EnchantManager` equivalent).
+ * Handles anvil color renaming, repair-cost caps, disabled enchantments,
+ * armor trims, and custom model data utilities.
  */
 class AnvilAndEnchantService(private val context: ObsidianContext) : Listener {
 

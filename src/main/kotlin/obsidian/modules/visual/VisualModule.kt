@@ -61,6 +61,7 @@ class VisualModule(private val context: ObsidianContext) : ObsidianModule {
     }
 
     override fun onDisable() {
+        portalService.shutdown()
         hologramService.shutdown()
         signService.shutdown()
     }
