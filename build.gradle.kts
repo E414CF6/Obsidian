@@ -61,5 +61,28 @@ tasks {
         filesMatching("plugin.yml") {
             expand(props)
         }
+        includeEmptyDirs = false
+        exclude(
+            "web/node_modules/**",
+            "web/.next/**",
+            "web/out/**",
+            "web/build/**",
+            "web/coverage/**",
+            "web/.pnp/**",
+            "web/.pnp.*",
+            "web/.yarn/**",
+            "web/.vercel/**",
+            "web/.env*.local",
+            "web/*.pem",
+            "web/*.tsbuildinfo",
+            "web/next-env.d.ts",
+            "web/.DS_Store",
+            "web/**/.DS_Store",
+            "web/npm-debug.log*",
+            "web/yarn-debug.log*",
+            "web/yarn-error.log*",
+            "web/.pnpm-debug.log*",
+            "web/.gitignore",
+        )
     }
 }
